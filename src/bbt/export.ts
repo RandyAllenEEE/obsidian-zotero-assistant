@@ -785,7 +785,7 @@ export async function exportToMarkdown(
 
       if (isPDF && canExtract) {
         try {
-          const res = await extractAnnotations(
+          let extracted = await extractAnnotations(
             attachmentPath,
             {
               imageBaseName: imageBaseName,
@@ -800,8 +800,6 @@ export async function exportToMarkdown(
             },
             executablePath
           );
-
-          let extracted = JSON.parse(res);
 
           for (const e of extracted) {
             processAnnotation(e, attachment, imageRelativePath);
@@ -984,7 +982,7 @@ export async function dataExplorerPrompt(
 
       if (attachmentPath?.endsWith('.pdf') && canExtract) {
         try {
-          const res = await extractAnnotations(
+          let extracted = await extractAnnotations(
             attachmentPath,
             {
               noWrite: true,
@@ -1000,8 +998,6 @@ export async function dataExplorerPrompt(
             },
             executablePath
           );
-
-          let extracted = JSON.parse(res);
 
           for (const e of extracted) {
             processAnnotation(e, attachment, 'output_path');

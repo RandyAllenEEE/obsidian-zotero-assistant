@@ -69,43 +69,47 @@ export async function extractAnnotations(
 
     if (!isExecutable) {
       new Notice(`Error: PDF utility is not executable`, 10000);
-      return '[]';
+      return [];
     }
 
     const result = await execa(executablePath, args);
-
-    modal.close();
-
     if (result.stderr.toLowerCase().includes('password')) {
       new Notice(
         `Error opening ${path.basename(input)}: PDF is password protected`,
         10000
       );
-      return '[]';
+      return [];
     }
 
-    if (result.stderr && !result.stderr.includes('warning')) {
-      new Notice(`Error processing PDF: ${result.stderr}`, 10000);
-      throw new Error(result.stderr);
+    // The PDF parser can emit diagnostics while still producing annotations.
+    let annotations: unknown;
+    try {
+      annotations = JSON.parse(result.stdout);
+    } catch {
+      throw new Error(result.stderr.trim() || 'PDF utility returned invalid JSON');
     }
 
-    return result.stdout;
+    if (!Array.isArray(annotations)) {
+      throw new Error(result.stderr.trim() || 'PDF utility did not return an annotation list');
+    }
+
+    return annotations;
   } catch (e) {
-    modal.close();
-
     if (e.message.toLowerCase().includes('password')) {
       new Notice(
         `Error opening ${path.basename(input)}: PDF is password protected`,
         10000
       );
-      return '[]';
+      return [];
     } else if (e.message.toLowerCase().includes('type3')) {
       new Notice(`Error processing annotations: ${e.message}`, 10000);
-      return '[]';
+      return [];
     }
 
     console.error(e);
     new Notice(`Error processing PDF: ${e.message}`, 10000);
     throw e;
+  } finally {
+    modal.close();
   }
 }
