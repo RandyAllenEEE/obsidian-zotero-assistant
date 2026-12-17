@@ -1,4 +1,4 @@
-import { App, Notice, PluginSettingTab, debounce } from 'obsidian';
+import { App, Notice, PluginSettingTab } from 'obsidian';
 import * as obsidian from 'obsidian';
 import { NativeToggle } from './NativeToggle';
 import React from 'react';
@@ -12,14 +12,12 @@ import {
   ExportFormat,
   ZoteroConnectorSettings,
 } from '../types';
-import { resolveUpdateLibraryNoteFormat } from '../updateLibraryNote';
 import { AssetDownloader } from './AssetDownloader';
-import { CiteFormatSettings } from './CiteFormatSettings';
-import { ExportFormatSettings } from './ExportFormatSettings';
+import { renderCitationFormats, renderImportFormats } from './formatSettings';
 import { Icon } from './Icon';
 import { SettingItem } from './SettingItem';
 import { SettingGroup, SettingsSection } from './SettingGroup';
-import { useToggleSetting, useDebouncedArrayState } from './useSettings';
+import { useToggleSetting } from './useSettings';
 
 interface SettingsComponentProps {
   app: App;
@@ -48,18 +46,30 @@ function SettingsComponent({
 }: SettingsComponentProps) {
   const { t } = useTranslation();
 
-  // Use new hooks for better state management and UI responsiveness
-  const { items: citeFormatState, updateItem: updateCiteState } = useDebouncedArrayState(
-    settings.citeFormats,
-    updateCiteFormat,
-    300
-  );
+  const citations = React.useRef<HTMLDivElement>(null);
+  const imports = React.useRef<HTMLDivElement>(null);
 
-  const { items: exportFormatState, updateItem: updateExportState } = useDebouncedArrayState(
-    settings.exportFormats,
-    updateExportFormat,
-    300
-  );
+  React.useLayoutEffect(() => {
+    const container = citations.current;
+    renderCitationFormats(container, app, settings.citeFormats, {
+      add: addCiteFormat,
+      update: updateCiteFormat,
+      remove: removeCiteFormat,
+    });
+    return () => container.empty();
+  }, [app, settings, t, addCiteFormat, updateCiteFormat, removeCiteFormat]);
+
+  React.useLayoutEffect(() => {
+    const container = imports.current;
+    renderImportFormats(container, app, settings, {
+      add: addExportFormat,
+      update: updateExportFormat,
+      remove: removeExportFormat,
+      saveHere: (format) => updateSetting('importHereFormat', format),
+      saveNote: (format) => updateSetting('updateLibraryNoteFormat', format),
+    });
+    return () => container.empty();
+  }, [app, settings, t, addExportFormat, updateExportFormat, removeExportFormat, updateSetting]);
 
   // Use unified toggle management
   const openNoteAfterImport = useToggleSetting(
@@ -90,92 +100,6 @@ function SettingsComponent({
     'sanitizeTitles',
     updateSetting,
     !!settings.sanitizeTitles
-  );
-
-  const [importHereFormatState, setImportHereFormatState] = React.useState(
-    settings.importHereFormat || {
-      name: 'Import Here',
-      outputPathTemplate: '{{citekey}}.md',
-      imageOutputPathTemplate: '',
-      imageBaseNameTemplate: '',
-    }
-  );
-
-  const updateImportHere = React.useCallback(
-    (index: number, format: ExportFormat) => {
-      updateSetting('importHereFormat', format);
-      setImportHereFormatState(format);
-    },
-    [updateSetting]
-  );
-
-  const [updateLibraryNoteFormatState, setUpdateLibraryNoteFormatState] =
-    React.useState(
-      resolveUpdateLibraryNoteFormat(settings) || {
-        name: 'Update Item Note',
-        outputPathTemplate: '{{citekey}}.md',
-        imageOutputPathTemplate: '',
-        imageBaseNameTemplate: '',
-      }
-    );
-
-  const updateLibraryNote = React.useCallback(
-    (index: number, format: ExportFormat) => {
-      updateSetting('updateLibraryNoteFormat', format);
-      setUpdateLibraryNoteFormatState(format);
-    },
-    [updateSetting]
-  );
-
-  // Improved citation format update - immediate UI update, debounced persistence
-  const updateCite = React.useCallback(
-    (index: number, format: CitationFormat) => {
-      updateCiteState(index, format);
-    },
-    [updateCiteState]
-  );
-
-  const addCite = React.useCallback(() => {
-    const newFormat = {
-      name: `Format #${citeFormatState.length + 1}`,
-      format: 'formatted-citation' as const,
-    };
-    addCiteFormat(newFormat);
-    // Update UI state immediately
-    React.startTransition(() => {
-      // This will be handled by the useState effect
-    });
-  }, [addCiteFormat, citeFormatState.length]);
-
-  const removeCite = React.useCallback(
-    (index: number) => {
-      removeCiteFormat(index);
-    },
-    [removeCiteFormat]
-  );
-
-  // Improved export format update - immediate UI update, debounced persistence
-  const updateExport = React.useCallback(
-    (index: number, format: ExportFormat) => {
-      updateExportState(index, format);
-    },
-    [updateExportState]
-  );
-
-  const addExport = React.useCallback(() => {
-    addExportFormat({
-      name: `Import #${exportFormatState.length + 1}`,
-      outputPathTemplate: '{{citekey}}/',
-      imageOutputPathTemplate: '{{citekey}}/',
-      imageBaseNameTemplate: 'image',
-    });
-  }, [addExportFormat, exportFormatState.length]);
-
-  const removeExport = React.useCallback(
-    (index: number) => {
-      removeExportFormat(index);
-    },
-    [removeExportFormat]
   );
 
   const tessPathRef = React.useRef<HTMLInputElement>(null);
@@ -311,31 +235,174 @@ function SettingsComponent({
           >
             <NativeToggle label={t('settings.general.annotationConcatenation.label')} value={shouldConcat.isEnabled} onChange={shouldConcat.toggle} />
           </SettingItem>
+
+          <div className="zt-image-settings">
+            <SettingItem
+              name={t('settings.image.heading')}
+              description={t('settings.image.description')}
+            />
+            <SettingGroup level={2}>
+              {/* Basic Image Settings */}
+              <SettingItem name={t('settings.image.format.label')}>
+                <select
+                  className="dropdown zt-image-format"
+                  defaultValue={settings.pdfExportImageFormat}
+                  onChange={(e) =>
+                    updateSetting(
+                      'pdfExportImageFormat',
+                      (e.target as HTMLSelectElement).value
+                    )
+                  }
+                >
+                  <option value="jpg">{t('settings.image.format.options.jpg')}</option>
+                  <option value="png">{t('settings.image.format.options.png')}</option>
+                </select>
+              </SettingItem>
+
+              <SettingItem name={t('settings.image.quality.label')}>
+                <input
+                  min="0"
+                  max="100"
+                  onChange={(e) =>
+                    updateSetting(
+                      'pdfExportImageQuality',
+                      Number((e.target as HTMLInputElement).value)
+                    )
+                  }
+                  type="number"
+                  defaultValue={settings.pdfExportImageQuality.toString()}
+                />
+              </SettingItem>
+
+              <SettingItem name={t('settings.image.dpi.label')}>
+                <input
+                  min="0"
+                  onChange={(e) =>
+                    updateSetting(
+                      'pdfExportImageDPI',
+                      Number((e.target as HTMLInputElement).value)
+                    )
+                  }
+                  type="number"
+                  defaultValue={settings.pdfExportImageDPI.toString()}
+                />
+              </SettingItem>
+
+              {/* OCR Settings (nested under image processing) */}
+              <SettingItem
+                name={t('settings.image.ocr.label')}
+                description={t('settings.image.ocr.description')}
+              >
+                <NativeToggle label={t('settings.image.ocr.label')} value={pdfExportImageOCR.isEnabled} onChange={pdfExportImageOCR.toggle} />
+              </SettingItem>
+
+              {/* OCR Configuration (only when OCR enabled) */}
+              {pdfExportImageOCR.isEnabled ? (
+                <SettingGroup level={3}>
+                  <SettingItem
+                    name={t('settings.image.tesseractPath.label')}
+                    description={t('settings.image.tesseractPath.description')}
+                  >
+                    <input
+                      ref={tessPathRef}
+                      onChange={(e) =>
+                        updateSetting(
+                          'pdfExportImageTesseractPath',
+                          (e.target as HTMLInputElement).value
+                        )
+                      }
+                      type="text"
+                      defaultValue={settings.pdfExportImageTesseractPath}
+                    />
+                    <div
+                      className="clickable-icon setting-editor-extra-setting-button"
+                      aria-label={t('settings.image.tesseractPath.find')}
+                      onClick={async () => {
+                        try {
+                          const pathToTesseract = await which('tesseract');
+                          if (pathToTesseract) {
+                            tessPathRef.current.value = pathToTesseract;
+                            updateSetting('pdfExportImageTesseractPath', pathToTesseract);
+                          } else {
+                            new Notice(
+                              t('settings.messages.tesseractNotFound')
+                            );
+                          }
+                        } catch (e) {
+                          new Notice(
+                            t('settings.messages.tesseractNotFound')
+                          );
+                          console.error(e);
+                        }
+                      }}
+                    >
+                      <Icon name="magnifying-glass" />
+                    </div>
+                  </SettingItem>
+
+                  <SettingItem
+                    name={t('settings.image.ocrLanguage.label')}
+                    description={t('settings.image.ocrLanguage.description')}
+                  >
+                    <input
+                      onChange={(e) =>
+                        updateSetting(
+                          'pdfExportImageOCRLang',
+                          (e.target as HTMLInputElement).value
+                        )
+                      }
+                      type="text"
+                      defaultValue={settings.pdfExportImageOCRLang}
+                    />
+                  </SettingItem>
+
+                  <SettingItem
+                    name={t('settings.image.tesseractDataDir.label')}
+                    description={t('settings.image.tesseractDataDir.description')}
+                  >
+                    <input
+                      ref={tessDataPathRef}
+                      onChange={(e) =>
+                        updateSetting(
+                          'pdfExportImageTessDataDir',
+                          (e.target as HTMLInputElement).value
+                        )
+                      }
+                      type="text"
+                      defaultValue={settings.pdfExportImageTessDataDir}
+                    />
+                    <div
+                      className="clickable-icon setting-editor-extra-setting-button"
+                      aria-label={t('settings.image.tesseractDataDir.choose')}
+                      onClick={() => {
+                        const path = require('electron').remote.dialog.showOpenDialogSync({
+                          properties: ['openDirectory'],
+                        });
+
+                        if (path && path.length) {
+                          tessDataPathRef.current.value = path[0];
+                          updateSetting('pdfExportImageTessDataDir', path[0]);
+                        }
+                      }}
+                    >
+                      <Icon name="lucide-folder-open" />
+                    </div>
+                  </SettingItem>
+                </SettingGroup>
+              ) : null}
+            </SettingGroup>
+          </div>
         </SettingGroup>
       </SettingsSection>
 
       {/* ==================== CITATION FORMATS ==================== */}
       <SettingsSection title={t('settings.citation.heading')}>
-        <SettingGroup level={1}>
-          <SettingItem>
-            <button onClick={addCite} className="mod-cta">
-              {t('settings.citation.addButton')}
-            </button>
-          </SettingItem>
+        <div className="zt-formats" ref={citations} />
+      </SettingsSection>
 
-          {citeFormatState.map((f, i) => {
-            return (
-              <SettingGroup level={2} key={i}>
-                <CiteFormatSettings
-                  format={f}
-                  index={i}
-                  updateFormat={updateCite}
-                  removeFormat={removeCite}
-                />
-              </SettingGroup>
-            );
-          })}
-        </SettingGroup>
+      {/* ==================== IMPORT FORMATS ==================== */}
+      <SettingsSection title={t('settings.import.heading')}>
+        <div className="zt-formats" ref={imports} />
       </SettingsSection>
 
       {/* ==================== AI SUMMARIZATION ==================== */}
@@ -445,219 +512,6 @@ function SettingsComponent({
           ) : null}
         </SettingGroup>
       </SettingsSection>
-
-      {/* ==================== IMPORT FORMATS ==================== */}
-      <SettingsSection title={t('settings.import.heading')}>
-        <SettingGroup level={1}>
-          <SettingItem name={t('settings.import.importHereSettings')} isHeading />
-
-          <SettingGroup level={2}>
-            <ExportFormatSettings
-              format={importHereFormatState}
-              index={-1}
-              updateFormat={updateImportHere}
-              removeFormat={() => { }}
-              canRemove={false}
-            />
-          </SettingGroup>
-
-          <SettingItem
-            name={t('settings.import.updateItemNoteSettings')}
-            description={t('settings.import.updateItemNoteDescription')}
-            isHeading
-            style={{ marginTop: '16px' }}
-          />
-
-          <SettingGroup level={2}>
-            <ExportFormatSettings
-              format={updateLibraryNoteFormatState}
-              index={-1}
-              updateFormat={updateLibraryNote}
-              removeFormat={() => { }}
-              canRemove={false}
-              showName={false}
-              showOutputPath={false}
-            />
-          </SettingGroup>
-
-          <SettingItem name={t('settings.import.customImportFormats')} isHeading style={{ marginTop: '16px' }} />
-          <SettingItem>
-            <button onClick={addExport} className="mod-cta">
-              {t('settings.import.addButton')}
-            </button>
-          </SettingItem>
-
-          {exportFormatState.map((f, i) => {
-            return (
-              <SettingGroup level={2} key={exportFormatState.length - i}>
-                <ExportFormatSettings
-                  format={f}
-                  index={i}
-                  updateFormat={updateExport}
-                  removeFormat={removeExport}
-                />
-              </SettingGroup>
-            );
-          })}
-        </SettingGroup>
-      </SettingsSection>
-
-      {/* ==================== IMAGE PROCESSING & PDF UTILITIES ==================== */}
-      <SettingsSection
-        title={t('settings.image.heading')}
-        description={t('settings.image.description')}
-      >
-        <SettingGroup level={1}>
-          {/* Basic Image Settings */}
-          <SettingItem name={t('settings.image.format.label')}>
-            <select
-              className="dropdown"
-              defaultValue={settings.pdfExportImageFormat}
-              onChange={(e) =>
-                updateSetting(
-                  'pdfExportImageFormat',
-                  (e.target as HTMLSelectElement).value
-                )
-              }
-            >
-              <option value="jpg">{t('settings.image.format.options.jpg')}</option>
-              <option value="png">{t('settings.image.format.options.png')}</option>
-            </select>
-          </SettingItem>
-
-          <SettingItem name={t('settings.image.quality.label')}>
-            <input
-              min="0"
-              max="100"
-              onChange={(e) =>
-                updateSetting(
-                  'pdfExportImageQuality',
-                  Number((e.target as HTMLInputElement).value)
-                )
-              }
-              type="number"
-              defaultValue={settings.pdfExportImageQuality.toString()}
-            />
-          </SettingItem>
-
-          <SettingItem name={t('settings.image.dpi.label')}>
-            <input
-              min="0"
-              onChange={(e) =>
-                updateSetting(
-                  'pdfExportImageDPI',
-                  Number((e.target as HTMLInputElement).value)
-                )
-              }
-              type="number"
-              defaultValue={settings.pdfExportImageDPI.toString()}
-            />
-          </SettingItem>
-
-          {/* OCR Settings (nested under image processing) */}
-          <SettingItem
-            name={t('settings.image.ocr.label')}
-            description={t('settings.image.ocr.description')}
-          >
-            <NativeToggle label={t('settings.image.ocr.label')} value={pdfExportImageOCR.isEnabled} onChange={pdfExportImageOCR.toggle} />
-          </SettingItem>
-
-          {/* OCR Configuration (only when OCR enabled) */}
-          {pdfExportImageOCR.isEnabled ? (
-            <SettingGroup level={2}>
-              <SettingItem
-                name={t('settings.image.tesseractPath.label')}
-                description={t('settings.image.tesseractPath.description')}
-              >
-                <input
-                  ref={tessPathRef}
-                  onChange={(e) =>
-                    updateSetting(
-                      'pdfExportImageTesseractPath',
-                      (e.target as HTMLInputElement).value
-                    )
-                  }
-                  type="text"
-                  defaultValue={settings.pdfExportImageTesseractPath}
-                />
-                <div
-                  className="clickable-icon setting-editor-extra-setting-button"
-                  aria-label="Attempt to find tesseract automatically"
-                  onClick={async () => {
-                    try {
-                      const pathToTesseract = await which('tesseract');
-                      if (pathToTesseract) {
-                        tessPathRef.current.value = pathToTesseract;
-                        updateSetting('pdfExportImageTesseractPath', pathToTesseract);
-                      } else {
-                        new Notice(
-                          t('settings.messages.tesseractNotFound')
-                        );
-                      }
-                    } catch (e) {
-                      new Notice(
-                        t('settings.messages.tesseractNotFound')
-                      );
-                      console.error(e);
-                    }
-                  }}
-                >
-                  <Icon name="magnifying-glass" />
-                </div>
-              </SettingItem>
-
-              <SettingItem
-                name={t('settings.image.ocrLanguage.label')}
-                description={t('settings.image.ocrLanguage.description')}
-              >
-                <input
-                  onChange={(e) =>
-                    updateSetting(
-                      'pdfExportImageOCRLang',
-                      (e.target as HTMLInputElement).value
-                    )
-                  }
-                  type="text"
-                  defaultValue={settings.pdfExportImageOCRLang}
-                />
-              </SettingItem>
-
-              <SettingItem
-                name={t('settings.image.tesseractDataDir.label')}
-                description={t('settings.image.tesseractDataDir.description')}
-              >
-                <input
-                  ref={tessDataPathRef}
-                  onChange={(e) =>
-                    updateSetting(
-                      'pdfExportImageTessDataDir',
-                      (e.target as HTMLInputElement).value
-                    )
-                  }
-                  type="text"
-                  defaultValue={settings.pdfExportImageTessDataDir}
-                />
-                <div
-                  className="clickable-icon setting-editor-extra-setting-button"
-                  aria-label="Select the tesseract data directory"
-                  onClick={() => {
-                    const path = require('electron').remote.dialog.showOpenDialogSync({
-                      properties: ['openDirectory'],
-                    });
-
-                    if (path && path.length) {
-                      tessDataPathRef.current.value = path[0];
-                      updateSetting('pdfExportImageTessDataDir', path[0]);
-                    }
-                  }}
-                >
-                  <Icon name="lucide-folder-open" />
-                </div>
-              </SettingItem>
-            </SettingGroup>
-          ) : null}
-        </SettingGroup>
-      </SettingsSection>
     </div>
   );
 }
@@ -749,8 +603,9 @@ export class ZoteroConnectorSettingsTab extends PluginSettingTab {
   };
 
   debouncedSave() {
-    clearTimeout(this.dbTimer);
-    this.dbTimer = activeWindow.setTimeout(() => {
+    // A pop-out settings window can close before the pending write.
+    window.clearTimeout(this.dbTimer);
+    this.dbTimer = window.setTimeout(() => {
       this.plugin.saveSettings();
     }, 150);
   }

@@ -58,7 +58,7 @@
         "label": "引用链接",
         "options": {
           "none": "无链接",
-          "zoteroItem": "Zotero条目",
+          "zoteroItem": "Zotero 条目",
           "url": "URL",
           "doi": "DOI"
         }
@@ -70,10 +70,13 @@
         "formattedCitation": "格式化引用",
         "formattedBibliography": "格式化参考文献",
         "template": "模板"
-      }
+      },
+      "description": "每种引用格式对应一条同名命令。",
+      "templateDescription": "可使用条目字段和首个附件 attachment，不包含批注。可在数据浏览器中查看字段。",
+      "templateHelp": "模板文档"
     },
     "ai": {
-      "heading": "AI摘要设置",
+      "heading": "AI摘要",
       "autoTrigger": {
         "label": "自动触发AI摘要",
         "description": "打开带有锚点和PDF链接的笔记时自动触发AI摘要。"
@@ -109,10 +112,10 @@
       }
     },
     "import": {
-      "heading": "导入格式与导入到此处",
-      "importHereSettings": "导入到此处设置",
-      "updateItemNoteSettings": "更新条目笔记设置",
-      "updateItemNoteDescription": "用于刷新当前文献笔记。保存独立格式前，依次使用首个自定义导入格式和“导入到此处”格式。",
+      "heading": "导入格式",
+      "importHereSettings": "导入到此处",
+      "updateItemNoteSettings": "更新条目笔记",
+      "updateItemNoteDescription": "未单独设置时，优先使用第一个自定义导入格式，其次使用“导入到此处”。",
       "customImportFormats": "自定义导入格式",
       "addButton": "添加导入格式",
       "name": "名称",
@@ -121,44 +124,51 @@
       "imageBaseName": "图像基础名称",
       "templateFile": "模板文件",
       "bibliographyStyle": "参考文献风格",
-      "outputPathDescription": "导出的笔记文件路径。支持模板，例如 {{citekey}}.md。模板可以访问来自Zotero项目及其第一个附件的数据。",
-      "imageOutputPathDescription": "保存图像的文件夹。支持模板，例如 Assets/{{citekey}}/。模板可以访问来自Zotero项目及其第一个附件的数据。",
-      "imageBaseNameDescription": "导出图像的基本文件名。例如，image 将生成 image-1-x123-y456.jpg，其中 1 是页码，x123 和 y456 是页面上矩形注释的 x 和 y 坐标。支持模板。模板可以访问来自Zotero项目及其第一个附件的数据。",
-      "templateFilePlaceholder": "搜索...",
-      "bibliographyStylePlaceholder": "搜索...",
-      "bibliographyStyleDescription": "注意，所选样式必须安装在 Zotero 中。参见 Zotero: 引用样式"
+      "outputPathDescription": "笔记路径，如 {{citekey}}.md。可用条目和首个附件的字段。",
+      "imageOutputPathDescription": "保存图像的文件夹，如 Assets/{{citekey}}/。",
+      "imageBaseNameDescription": "可用模板。文件名会附加页码和批注坐标，如 image-1-x123-y456.jpg。",
+      "templateFilePlaceholder": "搜索 Markdown 模板…",
+      "bibliographyStylePlaceholder": "搜索 CSL 样式…",
+      "bibliographyStyleDescription": "请先在 Zotero 中安装所选样式。",
+      "styleHelp": "安装说明",
+      "headerTemplatePath": "页首模板（已弃用）",
+      "annotationTemplatePath": "批注模板（已弃用）",
+      "footerTemplatePath": "页尾模板（已弃用）",
+      "removeTemplate": "移除模板"
     },
     "image": {
-      "heading": "导入图像设置",
-      "description": "矩形注释将从PDF提取为图像。",
+      "heading": "导入图像",
+      "description": "将 PDF 中的矩形批注提取为图像。",
       "format": {
         "label": "图像格式",
         "options": {
-          "jpg": "jpg",
-          "png": "png"
+          "jpg": "JPG",
+          "png": "PNG"
         }
       },
       "quality": {
-        "label": "图像质量（仅jpg）"
+        "label": "图像质量（仅 JPG）"
       },
       "dpi": {
-        "label": "图像DPI"
+        "label": "分辨率（DPI）"
       },
       "ocr": {
-        "label": "图像OCR",
-        "description": "尝试从矩形注释创建的图像中提取文本。这需要在系统上安装tesseract。Tesseract可以从Mac上的homebrew、各种linux包管理器和Windows上的此处安装。"
+        "label": "图像 OCR",
+        "description": "使用本机安装的 Tesseract 识别图像中的文字。"
       },
       "tesseractPath": {
-        "label": "Tesseract路径",
-        "description": "必需：tesseract可执行文件的绝对路径。这可以在mac和linux上通过终端命令找到"
+        "label": "Tesseract 路径",
+        "description": "填写 Tesseract 可执行文件的绝对路径。",
+        "find": "自动查找 Tesseract"
       },
       "ocrLanguage": {
-        "label": "图像OCR语言",
-        "description": "可选：默认为英文。多种语言可按如下方式指定：eng+deu。每种语言都必须安装在系统上。"
+        "label": "OCR 语言",
+        "description": "默认使用英语。多种语言用 + 连接，如 chi_sim+eng。请先安装对应语言包。"
       },
       "tesseractDataDir": {
-        "label": "Tesseract数据目录",
-        "description": "可选：提供tesseract语言文件所在目录的绝对路径。此文件夹应包括所选语言的*.traineddata文件。"
+        "label": "Tesseract 数据目录",
+        "description": "可选。填写包含对应语言 .traineddata 文件的目录路径。",
+        "choose": "选择 Tesseract 数据目录"
       }
     },
     "pdf": {

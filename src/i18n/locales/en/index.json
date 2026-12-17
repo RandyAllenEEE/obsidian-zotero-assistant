@@ -70,10 +70,13 @@
         "formattedCitation": "Formatted Citation",
         "formattedBibliography": "Formatted Bibliography",
         "template": "Template"
-      }
+      },
+      "description": "Each format creates a command with the same name.",
+      "templateDescription": "Use item fields and the first attachment (attachment). Annotations are excluded. Check the Data Explorer for available fields.",
+      "templateHelp": "Template guide"
     },
     "ai": {
-      "heading": "AI Summary Settings",
+      "heading": "AI Summary",
       "autoTrigger": {
         "label": "Auto-trigger AI Summary",
         "description": "Automatically trigger AI summary when opening a note with anchor and PDF link."
@@ -109,10 +112,10 @@
       }
     },
     "import": {
-      "heading": "Import Formats & Import Here",
-      "importHereSettings": "Import Here Settings",
-      "updateItemNoteSettings": "Update Item Note Settings",
-      "updateItemNoteDescription": "Controls how the current literature note is refreshed. Until you save a dedicated format, the first custom import format is used, followed by Import Here.",
+      "heading": "Import Formats",
+      "importHereSettings": "Import Here",
+      "updateItemNoteSettings": "Update Item Note",
+      "updateItemNoteDescription": "Until customized, uses the first custom import format or falls back to Import Here.",
       "customImportFormats": "Custom Import Formats",
       "addButton": "Add Import Format",
       "name": "Name",
@@ -121,44 +124,51 @@
       "imageBaseName": "Image Base Name",
       "templateFile": "Template File",
       "bibliographyStyle": "Bibliography Style",
-      "outputPathDescription": "The file path of the exported markdown. Supports templating, eg {{citekey}}.md. Templates have access to data from the Zotero item and its first attachment.",
-      "imageOutputPathDescription": "The folder in which images should be saved. Supports templating, eg Assets/{{citekey}}/. Templates have access to data from the Zotero item and its first attachment.",
-      "imageBaseNameDescription": "The base file name of exported images. Eg. image will result in image-1-x123-y456.jpg where 1 is the page number and x123 and y456 are the x and y coordinates of rectangle annotation on the page. Supports templating. Templates have access to data from the Zotero item and its first attachment.",
-      "templateFilePlaceholder": "Search...",
-      "bibliographyStylePlaceholder": "Search...",
-      "bibliographyStyleDescription": "Note, the chosen style must be installed in Zotero. See Zotero: Citation Styles"
+      "outputPathDescription": "Note path, e.g. {{citekey}}.md. Use fields from the item and its first attachment.",
+      "imageOutputPathDescription": "Image folder, e.g. Assets/{{citekey}}/.",
+      "imageBaseNameDescription": "Supports templates. The page and annotation coordinates are appended, e.g. image-1-x123-y456.jpg.",
+      "templateFilePlaceholder": "Search Markdown templates…",
+      "bibliographyStylePlaceholder": "Search CSL styles…",
+      "bibliographyStyleDescription": "Install the selected style in Zotero first.",
+      "styleHelp": "Installation guide",
+      "headerTemplatePath": "Header template (deprecated)",
+      "annotationTemplatePath": "Annotation template (deprecated)",
+      "footerTemplatePath": "Footer template (deprecated)",
+      "removeTemplate": "Remove template"
     },
     "image": {
-      "heading": "Import Image Settings",
-      "description": "Rectangle annotations will be extracted from PDFs as images.",
+      "heading": "Import Images",
+      "description": "Extract PDF rectangle annotations as images.",
       "format": {
         "label": "Image Format",
         "options": {
-          "jpg": "jpg",
-          "png": "png"
+          "jpg": "JPG",
+          "png": "PNG"
         }
       },
       "quality": {
-        "label": "Image Quality (jpg only)"
+        "label": "Image Quality (JPG only)"
       },
       "dpi": {
-        "label": "Image DPI"
+        "label": "Resolution (DPI)"
       },
       "ocr": {
         "label": "Image OCR",
-        "description": "Attempt to extract text from images created by rectangle annotations. This requires that tesseract be installed on your system. Tesseract can be installed from homebrew on mac, various linux package managers, and from here on windows."
+        "description": "Recognize text in images using a local installation of Tesseract."
       },
       "tesseractPath": {
-        "label": "Tesseract path",
-        "description": "Required: An absolute path to the tesseract executable. This can be found on mac and linux with the terminal command"
+        "label": "Tesseract Path",
+        "description": "Enter the absolute path to the Tesseract executable.",
+        "find": "Find Tesseract automatically"
       },
       "ocrLanguage": {
-        "label": "Image OCR Language",
-        "description": "Optional: defaults to english. Multiple languages can be specified like so: eng+deu. Each language must be installed on your system."
+        "label": "OCR Language",
+        "description": "Defaults to English. Join installed languages with +, e.g. eng+deu."
       },
       "tesseractDataDir": {
-        "label": "Tesseract data directory",
-        "description": "Optional: supply an absolute path to the directory where tesseract's language files reside. This folder should include *.traineddata files for your selected languages."
+        "label": "Tesseract Data Directory",
+        "description": "Optionally specify the folder containing the .traineddata files for your languages.",
+        "choose": "Choose a Tesseract data directory"
       }
     },
     "pdf": {

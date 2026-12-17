@@ -8,92 +8,6 @@
   white-space: nowrap;
 }
 
-.zt-format {
-  border-top: 1px solid var(--background-modifier-border);
-  padding: 18px 0;
-}
-
-.zt-format:first-child {
-  border-top: none;
-  padding-top: 0;
-}
-
-.zt-format__form {
-  display: flex;
-  flex-wrap: wrap;
-  /* Allow wrapping for notes */
-  align-items: flex-start;
-  /* Align to top for multiline */
-  margin-bottom: 18px;
-  /* Increased spacing */
-}
-
-.zt-format__form.is-deprecated {
-  opacity: 0.75;
-}
-
-.zt-format__label {
-  width: 150px;
-  flex-shrink: 0;
-  color: var(--text-muted);
-  font-size: 14px;
-  padding-top: 5px;
-  /* Align with input text */
-}
-
-.zt-format__input-wrapper {
-  flex-grow: 1;
-  display: flex;
-  align-items: center;
-  min-width: 300px;
-  /* Prevent crushing on small screens */
-}
-
-.zt-format__input-wrapper input[type="text"],
-.zt-format__input-wrapper select,
-.zt-format__input-wrapper textarea {
-  width: 100%;
-}
-
-.zt-format__delete {
-  margin-left: 8px;
-}
-
-.zt-format__delete-btn {
-  color: var(--text-muted);
-  padding: 4px 8px;
-  height: auto;
-}
-
-.zt-format__delete-btn:hover {
-  color: var(--text-error);
-  opacity: 1;
-}
-
-.zt-format__input-note {
-  font-size: 12px;
-  color: var(--text-faint);
-  margin-top: 6px;
-  margin-left: 150px;
-  /* Keep indentation */
-  line-height: 1.4;
-  width: 100%;
-  /* Force full width on new line */
-  flex-basis: 100%;
-  /* Ensure it breaks to new row */
-  padding-left: 0;
-}
-
-.zt-format__input-note pre {
-  display: inline-block;
-  font-family: var(--font-monospace);
-  font-size: 0.9em;
-  padding: 0 4px;
-  margin: 0;
-  background-color: var(--background-secondary);
-  border-radius: 4px;
-}
-
 /* Fix for nested settings */
 .zt-setting-item .setting-item-control .setting-item {
   border-bottom: none;
@@ -297,6 +211,14 @@
   padding: 10px 14px 0;
 }
 
+.zt-settings-surface .zt-image-settings {
+  border-top: 1px solid var(--assistant-settings-divider);
+}
+
+.zt-settings-surface .zt-image-settings :is(input[type="number"], select.dropdown) {
+  width: 7em;
+}
+
 .zt-settings-surface :is(input, textarea, select) {
   min-width: 0;
   max-width: 100%;
@@ -308,11 +230,11 @@
 }
 
 @container assistant-settings (max-width: 450px) {
-  .zt-settings-surface .setting-item:has(.setting-item-control :is(input[type="text"], input[type="password"], textarea, select:not(.is-measuring))) {
+  .zt-settings-surface .setting-item:has(.setting-item-control :is(input[type="text"], input[type="password"], textarea, select:not(.is-measuring, .zt-image-format))) {
     flex-wrap: wrap;
   }
 
-  .zt-settings-surface .setting-item:has(.setting-item-control :is(input[type="text"], input[type="password"], textarea, select:not(.is-measuring))) > .setting-item-control {
+  .zt-settings-surface .setting-item:has(.setting-item-control :is(input[type="text"], input[type="password"], textarea, select:not(.is-measuring, .zt-image-format))) > .setting-item-control {
     justify-content: flex-start;
     width: 100%;
     max-width: 100%;
@@ -333,46 +255,100 @@
   padding: 0 10px 6px;
 }
 
-.zt-settings-surface .zt-format {
-  padding: 8px 14px;
+/* Use Obsidian's own controls and keep each saved format visually distinct. */
+.zt-settings-surface .zt-formats {
+  padding: 0 9px;
 }
 
-.zt-settings-surface .zt-format__form {
-  display: grid;
-  grid-template-columns: minmax(100px, .42fr) minmax(0, 1fr);
+.zt-settings-surface .zt-formats > .setting-item-heading {
+  padding: 0 5px;
+  margin: 18px 0 8px;
   align-items: center;
-  gap: 5px 8px;
-  margin: 0;
-  padding: 6px 0;
-}
-
-.zt-settings-surface .zt-format__label {
-  width: auto;
-  padding: 0;
-  color: var(--text-normal);
+  gap: 8px;
   font-size: var(--font-ui-small, 13px);
   font-weight: var(--font-normal, 400);
 }
 
-.zt-settings-surface .zt-format__input-wrapper {
+.zt-settings-surface .zt-formats > .setting-item-heading:first-child {
+  margin-top: 12px;
+}
+
+.zt-settings-surface .zt-formats > .setting-item-heading .setting-item-info {
+  flex: 1 1 auto;
+}
+
+.zt-settings-surface .zt-formats .zt-format {
+  padding: 0 14px;
+  border: 1px solid var(--assistant-settings-divider);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+}
+
+.zt-settings-surface .zt-format .setting-item:not(.setting-item-heading) {
+  display: grid;
+  grid-template-columns: minmax(105px, 26%) minmax(0, 1fr);
+  align-items: center;
+  padding: 10px 0;
+  gap: 4px 14px;
+}
+
+.zt-settings-surface .zt-format-options:not(:empty) {
+  border-top: 1px solid var(--assistant-settings-divider);
+}
+
+.zt-settings-surface .zt-format .setting-item-info {
+  display: contents;
+}
+
+.zt-settings-surface .zt-format .setting-item-control {
+  grid-area: 1 / 2;
+  flex-wrap: nowrap;
+  width: 100%;
+  max-width: none;
+}
+
+.zt-settings-surface .zt-format .setting-item-description {
+  grid-column: 2;
+  font-weight: var(--font-normal);
+}
+
+.zt-settings-surface .zt-format .setting-item-description:empty {
+  display: none;
+}
+
+.zt-settings-surface .zt-format .setting-item-control > :is(input, textarea, select, .search-input-container) {
+  width: 100%;
   min-width: 0;
-  gap: 6px;
+  flex: 1 1 auto;
 }
 
-.zt-settings-surface .zt-format__input-note {
-  grid-column: 1 / -1;
-  width: auto;
-  min-width: 0;
-  margin: 0;
-  overflow-wrap: anywhere;
+.zt-settings-surface .zt-format .search-input-container input:not(:focus) {
+  text-overflow: ellipsis;
 }
 
-.zt-settings-surface .zt-format__input-note pre {
-  white-space: pre-wrap;
+.zt-settings-surface .zt-format .extra-setting-button:hover {
+  color: var(--text-error);
 }
 
-@container assistant-settings (max-width: 450px) {
-  .zt-settings-surface .zt-format__form {
+@container assistant-settings (max-width: 475px) {
+  .zt-settings-surface .zt-format .setting-item:not(.setting-item-heading) {
     grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .zt-settings-surface .zt-format .setting-item-control {
+    grid-area: 2 / 1;
+  }
+
+  .zt-settings-surface .zt-format .setting-item-description {
+    grid-column: 1;
+  }
+
+  .zt-settings-surface .zt-formats > .setting-item-heading {
+    flex-wrap: wrap;
+  }
+
+  .zt-settings-surface .zt-formats > .setting-item-heading .setting-item-control {
+    max-width: 100%;
   }
 }
