@@ -1,3 +1,4 @@
+import * as obsidian from 'obsidian';
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en/index.json';
@@ -22,7 +23,7 @@ i18n
 
 // Function to detect and set the appropriate language
 export const detectAndSetLanguage = (app: any) => {
-  // Try to get language from localStorage (user preference)
+  // Preserve an explicit plugin override. Otherwise use the Obsidian interface language.
   if (typeof localStorage !== 'undefined') {
     const saved = localStorage.getItem('obsidian-zotero-lang');
     if (saved && (saved === 'en' || saved === 'zh')) {
@@ -31,28 +32,14 @@ export const detectAndSetLanguage = (app: any) => {
     }
   }
 
-  // Try to detect Obsidian app language from vault config
-  try {
-    const obsidianLocale = app.vault?.config?.locale;
-    if (obsidianLocale) {
-      if (obsidianLocale.startsWith('zh')) {
-        i18n.changeLanguage('zh');
-        return;
-      }
-    }
-  } catch (e) {
-    // Ignore errors if vault config is not accessible
-  }
-
-  // Fallback to system language
-  const systemLang = typeof navigator !== 'undefined' ? navigator.language : 'en';
-  if (systemLang.startsWith('zh')) {
-    i18n.changeLanguage('zh');
-    return;
-  }
-
-  // Default to English
-  i18n.changeLanguage('en');
+  // A vault locale can differ from the language selected in the app.
+  const api = obsidian as typeof obsidian & { getLanguage?: () => string };
+  const locale =
+    api.getLanguage?.() ||
+    (typeof localStorage !== 'undefined' && localStorage.getItem('language')) ||
+    app.vault?.config?.locale ||
+    (typeof navigator !== 'undefined' ? navigator.language : 'en');
+  void i18n.changeLanguage(locale.toLowerCase().startsWith('zh') ? 'zh' : 'en');
 };
 
 export const setLanguagePreference = (lang: string) => {

@@ -58,7 +58,11 @@ function styleField(
   value: string,
   change: (value?: string) => void
 ) {
-  const row = new Setting(list).setName(name).addSearch((search) => {
+  configureStyle(app, new Setting(list).setName(name), name, value, change);
+}
+
+export function configureStyle(app: App, row: Setting, name: string, value: string, change: (value?: string) => void) {
+  row.addSearch((search) => {
     search.inputEl.setAttribute('aria-label', name);
     search.setPlaceholder(t('settings.import.bibliographyStylePlaceholder'));
     new FormatSuggest(app, search, styleLabel(value), findStyles, change);

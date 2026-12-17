@@ -1,4 +1,6 @@
-import { App, Notice, PluginSettingTab } from 'obsidian';
+import { SearchableTab } from '../searchable-settings';
+import { zoteroSettings } from './zoteroSettings';
+import { App, Notice } from 'obsidian';
 import * as obsidian from 'obsidian';
 import { NativeToggle } from './NativeToggle';
 import React from 'react';
@@ -516,13 +518,17 @@ function SettingsComponent({
   );
 }
 
-export class ZoteroConnectorSettingsTab extends PluginSettingTab {
+export class ZoteroConnectorSettingsTab extends SearchableTab {
   plugin: ZoteroConnector;
   dbTimer: number;
 
   constructor(app: App, plugin: ZoteroConnector) {
     super(app, plugin);
     this.plugin = plugin;
+  }
+
+  protected defineSettings() {
+    return zoteroSettings(this.app, this.plugin.settings, this.plugin.pdfUtilityDirectory, this, (structure) => this.refreshSettings(structure));
   }
 
   display() {
@@ -612,6 +618,6 @@ export class ZoteroConnectorSettingsTab extends PluginSettingTab {
 
   hide() {
     super.hide();
-    ReactDOM.unmountComponentAtNode(this.containerEl);
+    if (this.containerEl.hasClass('zt-settings-surface')) ReactDOM.unmountComponentAtNode(this.containerEl);
   }
 }
