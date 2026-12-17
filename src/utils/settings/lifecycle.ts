@@ -49,3 +49,10 @@ export function watchExit<T>(owner: Plugin, queue: SaveQueue<T>): void {
     })
   );
 }
+
+/** Preserve the callback type and handle errors from custom or legacy rows. */
+export function observe<A extends unknown[]>(
+  action: (...args: A) => Promise<void>
+): (...args: A) => Promise<void> {
+  return (...args) => action(...args).catch(reportApplyError);
+}

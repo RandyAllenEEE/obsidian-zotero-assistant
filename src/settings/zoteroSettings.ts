@@ -1,3 +1,4 @@
+import { observe } from '../utils/settings/lifecycle';
 import { fieldsFor } from '../utils/settings/fields';
 import { SettingsAccess } from '../utils/settings/access';
 import * as obsidian from 'obsidian';
@@ -103,17 +104,17 @@ export function zoteroSettings(
       }
       if (!path)
         row.addButton((b) =>
-          b.setButtonText(tr('buttons.download')).onClick(async () => {
+          b.setButtonText(tr('buttons.download')).onClick(observe(async () => {
             b.setDisabled(true);
             try {
               if (await downloadAndExtract(pdfDir)) {
-                set('exeVersion', currentVersion);
+                await set('exeVersion', currentVersion);
                 refresh();
               }
             } finally {
               b.setDisabled(false);
             }
-          })
+          }))
         );
     },
     ['PDF', 'pdfannots2json']
@@ -141,7 +142,7 @@ export function zoteroSettings(
             btn
               .setIcon(find ? 'search' : 'folder-open')
               .setTooltip(tr(key + (find ? '.find' : directory ? '.choose' : '.browse')))
-              .onClick(async () => {
+              .onClick(observe(async () => {
                 const path = find
                   ? await which('tesseract').catch(() => {
                       new Notice(tr('messages.tesseractNotFound'));
@@ -151,11 +152,11 @@ export function zoteroSettings(
                       properties: [directory ? 'openDirectory' : 'openFile']
                     })?.[0];
                 if (path) {
-                  set(setting, path);
+                  await set(setting, path);
                   text.setValue(path);
                   if (setting === 'exeOverridePath') refresh();
                 }
-              })
+              }))
           );
         });
       },

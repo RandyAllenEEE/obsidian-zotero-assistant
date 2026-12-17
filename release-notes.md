@@ -1,3 +1,11 @@
+## 5.0.0
+
+- Search citation, import, PDF and AI settings in Obsidian. Image import options are grouped under General.
+- Use native citation and import controls while retaining existing templates, custom formats and commands.
+- Flush pending edits on close, including PDF tool path changes in the legacy settings page.
+- Restore focus after Zotero selection and retain PDF annotations when the parser emits recoverable diagnostics.
+- Keep existing settings and minimum Obsidian version (1.11.4). Pending edits are flushed on close. Failed writes show a notice and can be retried without discarding changes in memory.
+
 ## 4.2.1
 
 - Make the five existing settings sections individually collapsible.

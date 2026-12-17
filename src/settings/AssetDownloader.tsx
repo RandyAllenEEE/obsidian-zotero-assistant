@@ -11,7 +11,6 @@ import { ZoteroConnectorSettings } from 'src/types';
 
 import { Icon } from './Icon';
 import { SettingItem } from './SettingItem';
-import { useDebouncedInput } from './useSettings';
 
 import { currentVersion, getPdfUtilityAsset, installPdfUtility } from './pdfUtilityInstaller';
 
@@ -51,18 +50,15 @@ export function AssetDownloader(props: {
   const [isLoading, setIsLoading] = React.useState(false);
   const [exists, setExists] = React.useState(false);
 
-  // Use improved debounced input with immediate UI feedback
-  const {
-    value: overridePath,
-    setValue: setOverridePathLocal,
-    isDirty,
-  } = useDebouncedInput(
-    props.settings.exeOverridePath || '',
-    (path: string) => {
-      props.updateSetting('exeOverridePath', path);
-    },
-    500
-  );
+  // Commit edits to plugin state immediately. Its save queue owns the only timer.
+  const [overridePath, setOverridePath] = React.useState(props.settings.exeOverridePath || '');
+  const setOverridePathLocal = (path: string) => {
+    setOverridePath(path);
+    props.updateSetting('exeOverridePath', path);
+  };
+  React.useEffect(() => {
+    setOverridePath(props.settings.exeOverridePath || '');
+  }, [props.settings.exeOverridePath]);
 
   React.useEffect(() => {
     const pathExists = doesEXEExist(pdfUtilityDirectory, overridePath);
