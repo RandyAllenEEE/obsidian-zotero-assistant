@@ -142,7 +142,12 @@ async function fixPath() {
 }
 
 export default class ZoteroConnector extends Plugin {
-  readonly settingsWriter = settingsWriter(this, () => this.settings, data => this.saveData(data));
+  readonly settingsWriter = settingsWriter(this, () => this.settings, async data => {
+    await this.saveData(data);
+    if (!this.settingsWriter.isClosed()) {
+      try { this.emitter.trigger("settingsUpdated"); } catch (error) { reportApplyError(error); }
+    }
+  });
   settings: ZoteroConnectorSettings;
   emitter: Events;
   fuse: Fuse<CiteKeyExport>;
@@ -500,20 +505,12 @@ export default class ZoteroConnector extends Plugin {
     };
   }
 
-  private lastBatch?: Promise<void>;
-
   saveSettings(delay = 0): Promise<void> {
     const batch = this.settingsWriter.request(delay);
-    if (batch !== this.lastBatch) {
-      this.lastBatch = batch;
-      // Legacy React actions must continue to return their updated arrays synchronously.
-      void batch.then(() => {
-        if (this.lastBatch === batch) this.emitter.trigger('settingsUpdated');
-      }).catch(reportApplyError);
-    }
+    // Legacy React format actions return arrays synchronously.
+    void batch.catch(reportApplyError);
     return batch;
   }
-
 
   deactivateDataExplorer() {
     this.app.workspace.detachLeavesOfType(viewType);

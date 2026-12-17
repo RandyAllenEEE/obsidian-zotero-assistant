@@ -1,8 +1,16 @@
+import { fieldsFor } from '../utils/settings/fields';
+import { SettingsAccess } from '../utils/settings/access';
 import * as obsidian from 'obsidian';
 import { App, Notice } from 'obsidian';
 import which from 'which';
 import i18n from '../i18n/config';
-import type { CitationFormat, CitationLinkType, ExportFormat, Format, ZoteroConnectorSettings } from '../types';
+import type {
+  CitationFormat,
+  CitationLinkType,
+  ExportFormat,
+  Format,
+  ZoteroConnectorSettings
+} from '../types';
 import { Fields, SettingsTree } from '../searchable-settings';
 import { getCitationLinkType } from '../bbt/citationLinks';
 import { resolveUpdateLibraryNoteFormat } from '../updateLibraryNote';
@@ -13,6 +21,7 @@ import { changeOutputFormat, configureStyle } from './formatSettings';
 
 type Settings = ZoteroConnectorSettings;
 interface Actions {
+  debouncedSave(): Promise<void>;
   readonly pendingSave: Promise<void>;
   updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<void>;
   addCiteFormat: (format: CitationFormat) => void;
@@ -34,17 +43,24 @@ export function zoteroSettings(
   refresh: (structure?: boolean) => void
 ) {
   const tree = new SettingsTree(tr, en);
+  const access = new SettingsAccess(
+    () => settings,
+    () => actions.debouncedSave(),
+    false,
+    ['port', 'pdfExportImageOCR', 'pdfExportImageOCRLang', 'shouldConcat']
+  );
   const set: Actions['updateSetting'] = (key, value) => {
     const pending = actions.updateSetting(key, value);
-    if (['database', 'openNoteAfterImport', 'pdfExportImageOCR', 'autoSummarize'].includes(key)) refresh(false);
+    if (['database', 'openNoteAfterImport', 'pdfExportImageOCR', 'autoSummarize'].includes(key))
+      refresh(false);
     return pending;
   };
   const general = tree.page('general.heading');
   const main = tree.group(general, 'general');
-  main.field(
-    'general.database.label',
-    'general.database.description',
-    {
+  fieldsFor(main, access).field({
+    name: 'general.database.label',
+    desc: 'general.database.description',
+    control: {
       type: 'dropdown',
       options: {
         Zotero: tr('general.database.options.zotero'),
@@ -52,26 +68,26 @@ export function zoteroSettings(
         Custom: tr('general.database.options.custom')
       }
     },
-    () => settings.database,
-    (value) => set('database', value as Settings['database']),
-    ['port', tr('general.portNumber.label')]
-  );
-  main.field(
-    'general.portNumber.label',
-    'general.portNumber.description',
-    { type: 'number', placeholder: tr('general.portNumber.placeholder') },
-    () => Number(settings.port) || 0,
-    (v) => set('port', String(v)),
-    [],
-    () => settings.database === 'Custom'
-  );
-  main.field(
-    'general.noteImportLocation.label',
-    'general.noteImportLocation.description',
-    { type: 'text', placeholder: tr('general.noteImportLocation.placeholder') },
-    () => settings.noteImportFolder,
-    (v) => set('noteImportFolder', v)
-  );
+    path: 'database',
+    refresh: () => refresh(false),
+    aliases: ['port', tr('general.portNumber.label')]
+  });
+  fieldsFor(main, access).field({
+    name: 'general.portNumber.label',
+    desc: 'general.portNumber.description',
+    control: { type: 'number', placeholder: tr('general.portNumber.placeholder') },
+    path: 'port',
+    fromStorage: (value) => Number(value) || 0,
+    toStorage: String,
+    aliases: [],
+    visible: () => settings.database === 'Custom'
+  });
+  fieldsFor(main, access).field({
+    name: 'general.noteImportLocation.label',
+    desc: 'general.noteImportLocation.description',
+    control: { type: 'text', placeholder: tr('general.noteImportLocation.placeholder') },
+    path: 'noteImportFolder'
+  });
   const pdf = tree.group(general, 'pdf', undefined, 'zt-indent');
   pdf.custom(
     'pdf.heading',
@@ -150,25 +166,26 @@ export function zoteroSettings(
   }
   pathField(pdf, 'pdf.pathOverride', 'exeOverridePath');
   const behavior = tree.group(general, 'behavior');
-  behavior.field(
-    'general.globalImportFilter.label',
-    'general.globalImportFilter.description',
-    { type: 'toggle' },
-    () => !!settings.sanitizeTitles,
-    (v) => set('sanitizeTitles', v)
-  );
-  behavior.field(
-    'general.openAfterImport.label',
-    'general.openAfterImport.description',
-    { type: 'toggle' },
-    () => !!settings.openNoteAfterImport,
-    (v) => set('openNoteAfterImport', v),
-    [tr('general.whichNotesToOpen.label'), en('general.whichNotesToOpen.label')]
-  );
-  behavior.field(
-    'general.whichNotesToOpen.label',
-    'general.whichNotesToOpen.description',
-    {
+  fieldsFor(behavior, access).field({
+    name: 'general.globalImportFilter.label',
+    desc: 'general.globalImportFilter.description',
+    control: { type: 'toggle' },
+    path: 'sanitizeTitles',
+    fromStorage: Boolean
+  });
+  fieldsFor(behavior, access).field({
+    name: 'general.openAfterImport.label',
+    desc: 'general.openAfterImport.description',
+    control: { type: 'toggle' },
+    path: 'openNoteAfterImport',
+    fromStorage: Boolean,
+    refresh: () => refresh(false),
+    aliases: [tr('general.whichNotesToOpen.label'), en('general.whichNotesToOpen.label')]
+  });
+  fieldsFor(behavior, access).field({
+    name: 'general.whichNotesToOpen.label',
+    desc: 'general.whichNotesToOpen.description',
+    control: {
       type: 'dropdown',
       options: {
         'first-imported-note': tr('general.whichNotesToOpen.options.first'),
@@ -176,60 +193,54 @@ export function zoteroSettings(
         'all-imported-notes': tr('general.whichNotesToOpen.options.all')
       }
     },
-    () => settings.whichNotesToOpenAfterImport,
-    (v) => set('whichNotesToOpenAfterImport', v as Settings['whichNotesToOpenAfterImport']),
-    [],
-    () => !!settings.openNoteAfterImport
-  );
-  behavior.field(
-    'general.annotationConcatenation.label',
-    'general.annotationConcatenation.description',
-    { type: 'toggle' },
-    () => !!settings.shouldConcat,
-    (v) => set('shouldConcat', v)
-  );
+    path: 'whichNotesToOpenAfterImport',
+    aliases: [],
+    visible: () => !!settings.openNoteAfterImport
+  });
+  fieldsFor(behavior, access).field({
+    name: 'general.annotationConcatenation.label',
+    desc: 'general.annotationConcatenation.description',
+    control: { type: 'toggle' },
+    path: 'shouldConcat',
+    fromStorage: Boolean
+  });
   const images = tree.group(general, 'images', undefined, 'zt-indent');
   images.custom('image.heading', 'image.description', () => {});
-  images.field(
-    'image.format.label',
-    undefined,
-    { type: 'dropdown', options: { jpg: 'JPG', png: 'PNG' } },
-    () => settings.pdfExportImageFormat,
-    (v) => set('pdfExportImageFormat', v)
-  );
-  images.field(
-    'image.quality.label',
-    undefined,
-    { type: 'number', min: 0, max: 100 },
-    () => settings.pdfExportImageQuality,
-    (v) => set('pdfExportImageQuality', v)
-  );
-  images.field(
-    'image.dpi.label',
-    undefined,
-    { type: 'number', min: 0 },
-    () => settings.pdfExportImageDPI,
-    (v) => set('pdfExportImageDPI', v),
-    ['DPI']
-  );
-  images.field(
-    'image.ocr.label',
-    'image.ocr.description',
-    { type: 'toggle' },
-    () => !!settings.pdfExportImageOCR,
-    (v) => set('pdfExportImageOCR', v),
-    ['OCR', 'Tesseract', tr('image.ocrLanguage.label'), en('image.ocrLanguage.label')]
-  );
+  fieldsFor(images, access).field({
+    name: 'image.format.label',
+    control: { type: 'dropdown', options: { jpg: 'JPG', png: 'PNG' } },
+    path: 'pdfExportImageFormat'
+  });
+  fieldsFor(images, access).field({
+    name: 'image.quality.label',
+    control: { type: 'number', min: 0, max: 100 },
+    path: 'pdfExportImageQuality'
+  });
+  fieldsFor(images, access).field({
+    name: 'image.dpi.label',
+    control: { type: 'number', min: 0 },
+    path: 'pdfExportImageDPI',
+    aliases: ['DPI']
+  });
+  fieldsFor(images, access).field({
+    name: 'image.ocr.label',
+    desc: 'image.ocr.description',
+    control: { type: 'toggle' },
+    path: 'pdfExportImageOCR',
+    fromStorage: Boolean,
+    refresh: () => refresh(false),
+    aliases: ['OCR', 'Tesseract', tr('image.ocrLanguage.label'), en('image.ocrLanguage.label')]
+  });
   pathField(images, 'image.tesseractPath', 'pdfExportImageTesseractPath');
-  images.field(
-    'image.ocrLanguage.label',
-    'image.ocrLanguage.description',
-    { type: 'text' },
-    () => settings.pdfExportImageOCRLang || '',
-    (v) => set('pdfExportImageOCRLang', v),
-    [],
-    () => !!settings.pdfExportImageOCR
-  );
+  fieldsFor(images, access).field({
+    name: 'image.ocrLanguage.label',
+    desc: 'image.ocrLanguage.description',
+    control: { type: 'text' },
+    path: 'pdfExportImageOCRLang',
+    fromStorage: (value) => value || '',
+    aliases: [],
+    visible: () => !!settings.pdfExportImageOCR
+  });
   pathField(images, 'image.tesseractDataDir', 'pdfExportImageTessDataDir', true);
 
   const cite = tree.page('citation.heading'),
@@ -284,7 +295,10 @@ export function zoteroSettings(
     );
   }
   add(tree.group(cite, 'add-citation', undefined, 'zt-native-add'), 'citation.addButton', () =>
-    actions.addCiteFormat({ name: 'Format #' + (settings.citeFormats.length + 1), format: 'formatted-citation' })
+    actions.addCiteFormat({
+      name: 'Format #' + (settings.citeFormats.length + 1),
+      format: 'formatted-citation'
+    })
   );
   settings.citeFormats.forEach((item, index) => {
     const f = tree.group(cite, 'cite-' + index, undefined, 'zt-native-format');
@@ -337,8 +351,11 @@ export function zoteroSettings(
         });
       });
     if (['template', 'formatted-citation', 'formatted-bibliography'].includes(item.format))
-      style(f, item.format === 'template' ? 'citation.bibliographyStyle' : 'citation.citationStyle', get, (v) =>
-        patch({ cslStyle: v })
+      style(
+        f,
+        item.format === 'template' ? 'citation.bibliographyStyle' : 'citation.citationStyle',
+        get,
+        (v) => patch({ cslStyle: v })
       );
     if (item.format === 'formatted-citation')
       f.field(
@@ -494,14 +511,21 @@ export function zoteroSettings(
 
   const ai = tree.group(tree.page('ai.heading'), 'ai');
   const enabled = () => settings.autoSummarize;
-  ai.field(
-    'ai.autoTrigger.label',
-    'ai.autoTrigger.description',
-    { type: 'toggle' },
-    enabled,
-    (v) => set('autoSummarize', v),
-    ['AI', 'API', tr('ai.prompt.label'), tr('ai.modelName.label'), en('ai.modelName.label'), en('ai.prompt.label')]
-  );
+  fieldsFor(ai, access).field({
+    name: 'ai.autoTrigger.label',
+    desc: 'ai.autoTrigger.description',
+    control: { type: 'toggle' },
+    path: 'autoSummarize',
+    refresh: () => refresh(false),
+    aliases: [
+      'AI',
+      'API',
+      tr('ai.prompt.label'),
+      tr('ai.modelName.label'),
+      en('ai.modelName.label'),
+      en('ai.prompt.label')
+    ]
+  });
   ai.custom(
     'ai.apiKey.label',
     'ai.apiKey.description',
@@ -512,65 +536,61 @@ export function zoteroSettings(
         }
       ).SecretComponent;
       if (Secret)
-        new Secret(app, row.controlEl).setValue(settings.aiApiKeyId || '').onChange((v) => set('aiApiKeyId', v));
+        new Secret(app, row.controlEl)
+          .setValue(settings.aiApiKeyId || '')
+          .onChange((v) => set('aiApiKeyId', v));
       else row.controlEl.setText('SecretStorage API not available. Please update Obsidian.');
     },
     [],
     enabled
   );
-  ai.field(
-    'ai.apiUrl.label',
-    'ai.apiUrl.description',
-    { type: 'text' },
-    () => settings.aiApiUrl,
-    (v) => set('aiApiUrl', v),
-    [],
-    enabled
-  );
-  ai.field(
-    'ai.modelName.label',
-    'ai.modelName.description',
-    { type: 'text', placeholder: tr('ai.modelName.placeholder') },
-    () => settings.aiModel,
-    (v) => set('aiModel', v),
-    [],
-    enabled
-  );
-  ai.field(
-    'ai.maxPages.label',
-    'ai.maxPages.description',
-    { type: 'number' },
-    () => settings.aiMaxPages,
-    (v) => set('aiMaxPages', v),
-    [],
-    enabled
-  );
-  ai.field(
-    'ai.maxTextLength.label',
-    'ai.maxTextLength.description',
-    { type: 'number' },
-    () => settings.aiMaxText,
-    (v) => set('aiMaxText', v),
-    [],
-    enabled
-  );
-  ai.field(
-    'ai.triggerAnchor.label',
-    'ai.triggerAnchor.description',
-    { type: 'text' },
-    () => settings.aiSummaryAnchor,
-    (v) => set('aiSummaryAnchor', v),
-    [],
-    enabled
-  );
-  ai.field(
-    'ai.prompt.label',
-    'ai.prompt.description',
-    { type: 'textarea', rows: 10 },
-    () => settings.aiPrompt,
-    (v) => set('aiPrompt', v),
-    [],
-    enabled
-  );
+  fieldsFor(ai, access).field({
+    name: 'ai.apiUrl.label',
+    desc: 'ai.apiUrl.description',
+    control: { type: 'text' },
+    path: 'aiApiUrl',
+    aliases: [],
+    visible: enabled
+  });
+  fieldsFor(ai, access).field({
+    name: 'ai.modelName.label',
+    desc: 'ai.modelName.description',
+    control: { type: 'text', placeholder: tr('ai.modelName.placeholder') },
+    path: 'aiModel',
+    aliases: [],
+    visible: enabled
+  });
+  fieldsFor(ai, access).field({
+    name: 'ai.maxPages.label',
+    desc: 'ai.maxPages.description',
+    control: { type: 'number' },
+    path: 'aiMaxPages',
+    aliases: [],
+    visible: enabled
+  });
+  fieldsFor(ai, access).field({
+    name: 'ai.maxTextLength.label',
+    desc: 'ai.maxTextLength.description',
+    control: { type: 'number' },
+    path: 'aiMaxText',
+    aliases: [],
+    visible: enabled
+  });
+  fieldsFor(ai, access).field({
+    name: 'ai.triggerAnchor.label',
+    desc: 'ai.triggerAnchor.description',
+    control: { type: 'text' },
+    path: 'aiSummaryAnchor',
+    aliases: [],
+    visible: enabled
+  });
+  fieldsFor(ai, access).field({
+    name: 'ai.prompt.label',
+    desc: 'ai.prompt.description',
+    control: { type: 'textarea', rows: 10 },
+    path: 'aiPrompt',
+    aliases: [],
+    visible: enabled
+  });
   return tree;
 }
