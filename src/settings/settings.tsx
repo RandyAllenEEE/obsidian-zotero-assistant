@@ -520,7 +520,7 @@ function SettingsComponent({
 
 export class ZoteroConnectorSettingsTab extends SearchableTab {
   plugin: ZoteroConnector;
-  dbTimer: number;
+  pendingSave: Promise<void> = Promise.resolve();
 
   constructor(app: App, plugin: ZoteroConnector) {
     super(app, plugin);
@@ -605,15 +605,12 @@ export class ZoteroConnectorSettingsTab extends SearchableTab {
     value: ZoteroConnectorSettings[T]
   ) => {
     this.plugin.settings[key] = value;
-    this.debouncedSave();
+    return this.debouncedSave();
   };
 
   debouncedSave() {
-    // A pop-out settings window can close before the pending write.
-    window.clearTimeout(this.dbTimer);
-    this.dbTimer = window.setTimeout(() => {
-      this.plugin.saveSettings();
-    }, 150);
+    this.pendingSave = this.plugin.saveSettings(150);
+    return this.pendingSave;
   }
 
   hide() {

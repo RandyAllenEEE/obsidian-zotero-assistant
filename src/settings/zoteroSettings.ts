@@ -13,7 +13,8 @@ import { changeOutputFormat, configureStyle } from './formatSettings';
 
 type Settings = ZoteroConnectorSettings;
 interface Actions {
-  updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  readonly pendingSave: Promise<void>;
+  updateSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => Promise<void>;
   addCiteFormat: (format: CitationFormat) => void;
   removeCiteFormat: (index: number) => void;
   updateCiteFormat: (index: number, value: CitationFormat) => void;
@@ -34,8 +35,9 @@ export function zoteroSettings(
 ) {
   const tree = new SettingsTree(tr, en);
   const set: Actions['updateSetting'] = (key, value) => {
-    actions.updateSetting(key, value);
+    const pending = actions.updateSetting(key, value);
     if (['database', 'openNoteAfterImport', 'pdfExportImageOCR', 'autoSummarize'].includes(key)) refresh(false);
+    return pending;
   };
   const general = tree.page('general.heading');
   const main = tree.group(general, 'general');
@@ -287,7 +289,10 @@ export function zoteroSettings(
   settings.citeFormats.forEach((item, index) => {
     const f = tree.group(cite, 'cite-' + index, undefined, 'zt-native-format');
     const get = () => settings.citeFormats[index];
-    const patch = (diff: Partial<CitationFormat>) => actions.updateCiteFormat(index, { ...get(), ...diff });
+    const patch = (diff: Partial<CitationFormat>) => {
+      actions.updateCiteFormat(index, { ...get(), ...diff });
+      return actions.pendingSave;
+    };
     name(
       f,
       () => get().name,
@@ -312,6 +317,7 @@ export function zoteroSettings(
       (v) => {
         actions.updateCiteFormat(index, changeOutputFormat(get(), v as Format));
         refresh();
+        return actions.pendingSave;
       },
       ['CSL', 'Pandoc', 'BibLaTeX']
     );
@@ -352,6 +358,7 @@ export function zoteroSettings(
           const next = { ...get(), citationLinkType: v as CitationLinkType };
           delete next.addZoteroLink;
           actions.updateCiteFormat(index, next);
+          return actions.pendingSave;
         },
         ['DOI', 'URL']
       );
@@ -380,7 +387,10 @@ export function zoteroSettings(
     updateOnly = false,
     remove?: () => void
   ) {
-    const patch = (diff: Partial<ExportFormat>) => save({ ...get(), ...diff });
+    const patch = (diff: Partial<ExportFormat>) => {
+      save({ ...get(), ...diff });
+      return actions.pendingSave;
+    };
     if (!updateOnly) {
       if (remove)
         name(

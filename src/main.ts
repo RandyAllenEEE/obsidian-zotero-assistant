@@ -1,3 +1,4 @@
+import { settingsWriter, watchExit, reportApplyError } from "./utils/settings/lifecycle";
 import Fuse from 'fuse.js';
 import { EditableFileView, Events, Notice, Plugin, TFile } from 'obsidian';
 import { shellPath } from 'shell-path';
@@ -141,6 +142,7 @@ async function fixPath() {
 }
 
 export default class ZoteroConnector extends Plugin {
+  readonly settingsWriter = settingsWriter(this, () => this.settings, data => this.saveData(data));
   settings: ZoteroConnectorSettings;
   emitter: Events;
   fuse: Fuse<CiteKeyExport>;
@@ -150,6 +152,7 @@ export default class ZoteroConnector extends Plugin {
   }
 
   async onload() {
+    watchExit(this, this.settingsWriter);
     await this.loadSettings();
     this.emitter = new Events();
 
@@ -348,6 +351,7 @@ export default class ZoteroConnector extends Plugin {
   }
 
   onunload() {
+    void this.settingsWriter.stop().catch(reportApplyError);
     this.settings.citeFormats.forEach((f) => {
       this.removeFormatCommand(f);
     });
@@ -496,10 +500,20 @@ export default class ZoteroConnector extends Plugin {
     };
   }
 
-  async saveSettings() {
-    this.emitter.trigger('settingsUpdated');
-    await this.saveData(this.settings);
+  private lastBatch?: Promise<void>;
+
+  saveSettings(delay = 0): Promise<void> {
+    const batch = this.settingsWriter.request(delay);
+    if (batch !== this.lastBatch) {
+      this.lastBatch = batch;
+      // Legacy React actions must continue to return their updated arrays synchronously.
+      void batch.then(() => {
+        if (this.lastBatch === batch) this.emitter.trigger('settingsUpdated');
+      }).catch(reportApplyError);
+    }
+    return batch;
   }
+
 
   deactivateDataExplorer() {
     this.app.workspace.detachLeavesOfType(viewType);
@@ -538,7 +552,7 @@ export default class ZoteroConnector extends Plugin {
         if (success) {
           this.settings.exeVersion = currentVersion;
           this.settings._exeInternalVersion = internalVersion;
-          this.saveSettings();
+          await this.saveSettings();
         }
       } catch {
         //
