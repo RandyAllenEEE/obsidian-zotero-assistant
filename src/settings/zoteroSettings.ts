@@ -46,8 +46,7 @@ export function zoteroSettings(
   const access = new SettingsAccess(
     () => settings,
     () => actions.debouncedSave(),
-    false,
-    ['port', 'pdfExportImageOCR', 'pdfExportImageOCRLang', 'shouldConcat']
+    { optional: ['port', 'pdfExportImageOCR', 'pdfExportImageOCRLang', 'shouldConcat'] }
   );
   const set: Actions['updateSetting'] = (key, value) => {
     const pending = actions.updateSetting(key, value);
