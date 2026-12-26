@@ -1,3 +1,11 @@
+## 5.0.1
+
+- Save or cancel citation and import format changes in native dialogs. Commands update only after a successful save. Renaming a format may require reassigning its hotkey.
+- Read PDFs in the background without opening a viewer or creating temporary files. Automatic summaries stay quiet on success. Manual requests and errors still show notices.
+- Insert the summary only if its placeholder still exists, keeping edits made while the request was running.
+- Validate ports, image settings and summary limits before saving.
+- Requires Obsidian 1.13.4 or later.
+
 ## 5.0.0
 
 - Search citation, import, PDF and AI settings in Obsidian. Image import options are grouped under General.

@@ -2,9 +2,13 @@
 
 A powerful integration plugin that seamlessly connects Zotero with Obsidian, allowing you to manage citations, bibliographies, notes, and PDF annotations directly within your Obsidian vault.
 
+## What's New in v5.0.1
+
+Edit citation and import formats in native dialogs. When automatic summaries are enabled, Zotero Assistant reads PDFs in the background without opening a tab or creating temporary files. Manual summaries still show progress.
+
 ## What's New in v5.0.0
 
-In Obsidian 1.13 and later, search for options by localized label or English keyword. General includes image import settings, followed by Citation Formats, Import Formats and AI Summary. Existing formats, commands and templates remain available. Older versions retain the React settings page.
+In Obsidian 1.13 and later, search for options by localized label or English keyword. General includes image import settings, followed by Citation Formats, Import Formats and AI Summary. Existing formats, commands and templates remain available.
 
 ## Features
 

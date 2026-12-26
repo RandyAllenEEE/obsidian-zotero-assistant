@@ -1,6 +1,6 @@
 {
   "name": "obsidian-zotero-assistant",
-  "version": "5.1.0",
+  "version": "5.0.1",
   "description": "Import Zotero references, notes, and PDF annotations in Obsidian.",
   "main": "main.js",
   "scripts": {
