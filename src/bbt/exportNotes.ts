@@ -1,10 +1,8 @@
-import { copyFileSync, existsSync, mkdirSync } from 'fs';
+import { copyFileSync, existsSync } from 'fs';
 import {
   Editor,
   Notice,
-  TAbstractFile,
   TFile,
-  TFolder,
   htmlToMarkdown,
   normalizePath,
 } from 'obsidian';
@@ -12,6 +10,7 @@ import path from 'path';
 import { getVaultRoot } from 'src/helpers';
 import { DatabaseWithPort } from 'src/types';
 
+import { captureAttachmentFolder, annotationPath } from './attachmentPath';
 import { getCiteKeys } from './cayw';
 import { getLocalURI, mkMDDir, sanitizeFilePath } from './helpers';
 import { getAttachmentsFromCiteKey, getNotesFromCiteKeys } from './jsonRPC';
@@ -21,7 +20,8 @@ export async function processZoteroAnnotationNotes(
   key: string,
   noteStr: string,
   attachments: Record<string, any>,
-  destination?: string
+  attachmentFolder: string | null = null,
+  signal?: AbortSignal
 ) {
   const parsed = new DOMParser().parseFromString(noteStr, 'text/html');
   const annots = parsed.querySelectorAll('[data-annotation]');
@@ -43,17 +43,12 @@ export async function processZoteroAnnotationNotes(
 
         if (imagePath) {
           const parsed = path.parse(imagePath);
-          const destPath = await getAvailablePathForAttachments(
-            annotationKey,
-            parsed.ext.slice(1),
-            destination
-          );
-
-          const output = path.parse(path.join(getVaultRoot(), destPath));
-          const imageOutputPath = output.dir;
-
-          if (!existsSync(imageOutputPath)) {
-            mkdirSync(imageOutputPath, { recursive: true });
+          if (signal?.aborted) return;
+          const destPath = await annotationPath(app.vault, attachmentFolder, annotationKey, parsed.ext.slice(1));
+          if (signal?.aborted) return;
+          if (!destPath) {
+            new Notice('Cannot resolve the attachment folder. Annotation image skipped.', 7000);
+            continue;
           }
 
           let input = path.join(parsed.dir, `${annotationKey}${parsed.ext}`);
@@ -134,12 +129,14 @@ export async function processZoteroAnnotationNotes(
 export async function noteExportPrompt(
   database: DatabaseWithPort,
   destination?: string,
-  onPickerClosed?: () => void
+  onPickerClosed?: () => void,
+  signal?: AbortSignal
 ) {
+  const attachmentFolder = captureAttachmentFolder(app.vault, destination);
   const citeKeys = await getCiteKeys(database);
   onPickerClosed?.();
 
-  if (!citeKeys.length) return;
+  if (signal?.aborted || !citeKeys.length) return;
 
   const notes = await getNotesFromCiteKeys(citeKeys, database);
 
@@ -181,13 +178,15 @@ export async function noteExportPrompt(
     const processed: string[] = [];
 
     for (const note of notes[key]) {
+      if (signal?.aborted) return;
       processed.push(
         htmlToMarkdown(
           await processZoteroAnnotationNotes(
             key,
             note,
             attachments[key],
-            destination
+            attachmentFolder,
+            signal
           )
         )
       );
@@ -199,42 +198,6 @@ export async function noteExportPrompt(
   return notesMarkdown;
 }
 
-async function getAvailablePathForAttachments(
-  base: string,
-  extension: string,
-  destination: string
-): Promise<string> {
-  let folderPath = (app.vault as any).getConfig('attachmentFolderPath');
-  const sameFolder = folderPath === '.' || folderPath === './';
-  let subfolder = null;
-  if (folderPath.startsWith('./')) {
-    subfolder = folderPath.slice(2);
-  }
-
-  if (sameFolder) {
-    folderPath = destination ? destination : '';
-  } else if (subfolder) {
-    folderPath = path.join(destination ? destination : '', subfolder);
-  }
-
-  folderPath = normalizePath(folderPath);
-
-  let folder: TAbstractFile = (
-    app.vault as any
-  ).getAbstractFileByPathInsensitive(folderPath);
-
-  if (!folder && subfolder) {
-    await (app.vault as any).createFolder(folderPath);
-    folder = (app.vault as any).getAbstractFileByPathInsensitive(folderPath);
-  }
-
-  if (!(folder instanceof TFolder)) {
-    return `${base}.${extension}`;
-  }
-
-  return `${(folder as any).getParentPrefix() + base}.${extension}`;
-}
-
 export function insertNotesIntoCurrentDoc(
   editor: Editor,
   notes: Record<string, string>
@@ -244,12 +207,14 @@ export function insertNotesIntoCurrentDoc(
 
 export async function filesFromNotes(
   folder: string,
-  notes: Record<string, string>
+  notes: Record<string, string>,
+  signal?: AbortSignal
 ) {
   const keys = Object.keys(notes);
   const files: TFile[] = [];
 
   for (const key of keys) {
+    if (signal?.aborted) break;
     const file = await newFile(folder, key, notes[key]);
     if (!file) {
       break;

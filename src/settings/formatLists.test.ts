@@ -1,5 +1,7 @@
 import type ZoteroConnector from '../main';
 import type { CitationFormat } from '../types';
+import { confirmAction } from '../utils/settings/confirm';
+jest.mock('../utils/settings/confirm', () => ({ confirmAction: jest.fn() }));
 import { formatList } from './formatLists';
 
 const mockButtons: Record<string, () => Promise<void>> = {};
@@ -17,6 +19,7 @@ jest.mock('obsidian', () => ({
   },
   SettingGroup: class {},
   Setting: class {
+    setDisabled() { return this; }
     addButton(configure: any) {
       let name: string;
       configure({
@@ -46,7 +49,10 @@ function setup() {
   return { list, read, replace, register, unregister, refresh, saveSettings };
 }
 
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(confirmAction).mockResolvedValue(true);
+});
 it('discards a new draft on cancel', () => {
   const { list, read, saveSettings } = setup();
   (list.addItem as any).action();
@@ -93,4 +99,27 @@ it('deleting one historical duplicate keeps the remaining command', async () => 
   await list.onDelete?.(0);
   expect(read()).toHaveLength(1);
   expect(register).toHaveBeenCalledWith(read()[0]);
+});
+
+it('cancels without changing settings or commands', async () => {
+  const { list, saveSettings, unregister } = setup();
+  jest.mocked(confirmAction).mockResolvedValueOnce(false);
+  await list.onDelete?.(0);
+  expect(saveSettings).not.toHaveBeenCalled();
+  expect(unregister).not.toHaveBeenCalled();
+});
+
+it('ignores repeated Delete and a replaced row during confirmation', async () => {
+  const { list, read, saveSettings } = setup();
+  let answer!: (ok: boolean) => void;
+  const prompt = new Promise<boolean>(resolve => { answer = resolve; });
+  jest.mocked(confirmAction).mockReturnValueOnce(prompt);
+  const pending = list.onDelete?.(0);
+  void list.onDelete?.(0);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  read().reverse();
+  answer(true);
+  await pending;
+  expect(confirmAction).toHaveBeenCalledTimes(1);
+  expect(saveSettings).not.toHaveBeenCalled();
 });

@@ -8,7 +8,7 @@ jest.mock('obsidian', () => ({ MarkdownView: class MarkdownView {} }), {
 });
 jest.mock('../../helpers', () => ({ getCurrentWindow: jest.fn() }));
 
-function fixture() {
+function fixture(signal?: AbortSignal) {
   const editor = { focus: jest.fn() };
   const file = { path: 'Original.md' };
   const ownerWindow = {};
@@ -36,7 +36,7 @@ function fixture() {
     workspace,
     win,
     ownerWindow,
-    focus: capturePickerFocus({ workspace } as unknown as App),
+    focus: capturePickerFocus({ workspace } as unknown as App, undefined, signal),
   };
 }
 
@@ -65,5 +65,29 @@ it('skips the return when the originating window closed', () => {
   win.isDestroyed.mockReturnValue(true);
   focus.restore();
   expect(win.focus).not.toHaveBeenCalled();
+  expect(editor.focus).not.toHaveBeenCalled();
+});
+
+it('does not restore focus after the plugin stopped', () => {
+  const owner = new AbortController();
+  const { focus, win, editor } = fixture(owner.signal);
+  owner.abort();
+  focus.restore();
+  expect(win.focus).not.toHaveBeenCalled();
+  expect(editor.focus).not.toHaveBeenCalled();
+});
+
+it('does not write to the previous editor when Electron loses the window', () => {
+  const { focus, win, editor } = fixture();
+  win.isDestroyed.mockImplementation(() => { throw Error('window gone'); });
+  expect(focus.isCurrent()).toBe(false);
+  expect(() => focus.restore()).not.toThrow();
+  expect(editor.focus).not.toHaveBeenCalled();
+});
+
+it('does not reject a completed import if the window closes during focus restoration', () => {
+  const { focus, win, editor } = fixture();
+  win.focus.mockImplementation(() => { throw Error('window gone'); });
+  expect(() => focus.restore()).not.toThrow();
   expect(editor.focus).not.toHaveBeenCalled();
 });

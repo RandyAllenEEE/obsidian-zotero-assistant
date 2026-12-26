@@ -180,7 +180,7 @@ export default class ZoteroConnector extends Plugin {
       id: 'zdc-insert-notes',
       name: t('commands.insertNotes'),
       editorCallback: async (editor) => {
-        const focus = capturePickerFocus(this.app, editor);
+        const focus = capturePickerFocus(this.app, editor, this.settingsWriter.signal);
         const database = {
           database: this.settings.database,
           port: this.settings.port,
@@ -188,7 +188,8 @@ export default class ZoteroConnector extends Plugin {
         try {
           const notes = await noteExportPrompt(
             database,
-            this.app.workspace.getActiveFile()?.parent.path
+            this.app.workspace.getActiveFile()?.parent?.path,
+            undefined, this.settingsWriter.signal
           );
           if (notes && focus.isCurrent()) {
             insertNotesIntoCurrentDoc(editor, notes);
@@ -203,19 +204,20 @@ export default class ZoteroConnector extends Plugin {
       id: 'zdc-import-notes',
       name: t('commands.importNotes'),
       callback: async () => {
-        const focus = capturePickerFocus(this.app);
+        const focus = capturePickerFocus(this.app, undefined, this.settingsWriter.signal);
+        const settings = structuredClone(this.settings);
         const database = {
           database: this.settings.database,
           port: this.settings.port,
         };
         const notes = await noteExportPrompt(
           database,
-          this.settings.noteImportFolder,
-          focus.restore
+          settings.noteImportFolder,
+          focus.restore, this.settingsWriter.signal
         );
-        if (notes) {
-          const files = await filesFromNotes(this.settings.noteImportFolder, notes);
-          await this.openNotes(files, focus.isCurrent);
+        if (notes && !this.settingsWriter.isClosed()) {
+          const files = await filesFromNotes(settings.noteImportFolder, notes, this.settingsWriter.signal);
+          await this.openNotes(files, focus.isCurrent, settings);
         }
       },
     });
@@ -224,14 +226,15 @@ export default class ZoteroConnector extends Plugin {
       id: 'zdc-import-notes-here',
       name: t('commands.importNotesHere'),
       callback: async () => {
-        const focus = capturePickerFocus(this.app);
+        const focus = capturePickerFocus(this.app, undefined, this.settingsWriter.signal);
+        const settings = structuredClone(this.settings);
         const database = {
           database: this.settings.database,
           port: this.settings.port,
         };
         const activeFile = this.app.workspace.getActiveFile();
         const importFolder = activeFile ? activeFile.parent.path : '';
-        const format = this.settings.importHereFormat;
+        const format = settings.importHereFormat;
 
         if (!format) {
           new Notice(t('notices.importHereNotConfigured'));
@@ -252,12 +255,12 @@ export default class ZoteroConnector extends Plugin {
         }
 
         const notes = await exportToMarkdown({
-          settings: this.settings,
+          settings, signal: this.settingsWriter.signal,
           database,
           exportFormat: localFormat,
           onPickerClosed: focus.restore,
         }, this.pdfUtilityDirectory);
-        await this.openNotes(notes, focus.isCurrent);
+        await this.openNotes(notes, focus.isCurrent, settings);
       },
     });
 
@@ -290,7 +293,8 @@ export default class ZoteroConnector extends Plugin {
           port: this.settings.port,
         };
 
-        const format = resolveUpdateLibraryNoteFormat(this.settings);
+        const settings = structuredClone(this.settings);
+        const format = resolveUpdateLibraryNoteFormat(settings);
 
         if (!format) {
           new Notice(t('notices.updateLibraryNoteNotConfigured'));
@@ -304,21 +308,25 @@ export default class ZoteroConnector extends Plugin {
         try {
           const library = await getLibForCiteKey(citekey, database);
 
+          if (this.settingsWriter.isClosed()) return;
           if (!library) {
             new Notice(t('notices.couldNotFindLibrary').replace('{{citekey}}', citekey));
             return;
           }
 
-          await exportToMarkdown(
+          const updated = await exportToMarkdown(
             {
-              settings: this.settings,
+              settings, signal: this.settingsWriter.signal,
               database,
               exportFormat: localFormat,
+              isTargetCurrent: path => path === localFormat.outputPathTemplate &&
+                this.app.vault.getFileByPath(path) === file,
             },
             this.pdfUtilityDirectory,
             [{ key: citekey, library: library }]
           );
 
+          if (this.settingsWriter.isClosed() || !updated.includes(file.path)) return;
           new Notice(t('notices.updatedNote').replace('{{filename}}', file.basename));
         } catch (e) {
           console.error(e);
@@ -373,15 +381,16 @@ export default class ZoteroConnector extends Plugin {
       id: `${citationCommandIDPrefix}${format.name}`,
       name: format.name,
       editorCallback: async (editor) => {
-        const focus = capturePickerFocus(this.app, editor);
+        const focus = capturePickerFocus(this.app, editor, this.settingsWriter.signal);
         const database = {
           database: this.settings.database,
           port: this.settings.port,
         };
         try {
-          const citation = format.format === 'template' && format.template.trim()
-            ? await renderCiteTemplate({ database, format })
-            : await getCAYW(format, database);
+          const selected = { ...format };
+          const citation = selected.format === 'template' && selected.template.trim()
+            ? await renderCiteTemplate({ database, format: selected })
+            : await getCAYW(selected, database);
           if (citation && focus.isCurrent()) {
             editor.replaceSelection(citation);
           }
@@ -393,9 +402,7 @@ export default class ZoteroConnector extends Plugin {
   }
 
   removeFormatCommand(format: CitationFormat) {
-    (this.app as any).commands.removeCommand(
-      `${this.manifest.id}:${citationCommandIDPrefix}${format.name}`
-    );
+    this.removeCommand(`${citationCommandIDPrefix}${format.name}`);
   }
 
   addExportCommand(format: ExportFormat) {
@@ -403,32 +410,32 @@ export default class ZoteroConnector extends Plugin {
       id: `${exportCommandIDPrefix}${format.name}`,
       name: format.name,
       callback: async () => {
-        const focus = capturePickerFocus(this.app);
+        const focus = capturePickerFocus(this.app, undefined, this.settingsWriter.signal);
+        const settings = structuredClone(this.settings);
         const database = {
           database: this.settings.database,
           port: this.settings.port,
         };
         await this.openNotes(
           await exportToMarkdown({
-            settings: this.settings,
+            settings, signal: this.settingsWriter.signal,
             database,
-            exportFormat: format,
+            exportFormat: { ...format },
             onPickerClosed: focus.restore,
           }, this.pdfUtilityDirectory),
-          focus.isCurrent
+          focus.isCurrent, settings
         );
       },
     });
   }
 
   removeExportCommand(format: ExportFormat) {
-    (this.app as any).commands.removeCommand(
-      `${this.manifest.id}:${exportCommandIDPrefix}${format.name}`
-    );
+    this.removeCommand(`${exportCommandIDPrefix}${format.name}`);
   }
 
   async runImport(name: string, citekey: string, library: number = 1) {
-    const format = this.settings.exportFormats.find((f) => f.name === name);
+    const settings = structuredClone(this.settings);
+    const format = settings.exportFormats.find((f) => f.name === name);
 
     if (!format) {
       throw new Error(`Error: Import format "${name}" not found`);
@@ -443,9 +450,9 @@ export default class ZoteroConnector extends Plugin {
 
     await exportToMarkdown(
       {
-        settings: this.settings,
+        settings, signal: this.settingsWriter.signal,
         database,
-        exportFormat: format,
+        exportFormat: { ...format },
       },
       this.pdfUtilityDirectory,
       [{ key: citekey, library }]
@@ -454,13 +461,14 @@ export default class ZoteroConnector extends Plugin {
 
   async openNotes(
     createdOrUpdatedMarkdownFilesPaths: string[],
-    shouldOpen: () => boolean
+    shouldOpen: () => boolean,
+    settings = this.settings
   ) {
-    if (!this.settings.openNoteAfterImport || !createdOrUpdatedMarkdownFilesPaths.length) {
+    if (!settings.openNoteAfterImport || !createdOrUpdatedMarkdownFilesPaths.length) {
       return;
     }
     const pathOfNotesToOpen: string[] = [];
-    switch (this.settings.whichNotesToOpenAfterImport) {
+    switch (settings.whichNotesToOpenAfterImport) {
       case 'first-imported-note':
         pathOfNotesToOpen.push(createdOrUpdatedMarkdownFilesPaths[0]);
         break;
@@ -477,10 +485,11 @@ export default class ZoteroConnector extends Plugin {
     // Force a 1s delay after importing the files to make sure that notes are created before attempting to open them.
     // A better solution could surely be found to refresh the vault, but I am not sure how to proceed!
     await new Promise((resolve) => setTimeout(resolve, 1000));
-    if (!shouldOpen()) return;
+    if (this.settingsWriter.isClosed() || !shouldOpen()) return;
 
     const workspace = this.app.workspace;
     for (const path of pathOfNotesToOpen) {
+      if (this.settingsWriter.isClosed()) return;
       const note = this.app.vault.getAbstractFileByPath(path);
       if (!(note instanceof TFile)) continue;
       const open = workspace.getLeavesOfType('markdown').find(
@@ -493,7 +502,7 @@ export default class ZoteroConnector extends Plugin {
         await workspace.getLeaf(true).openFile(note, { active: true });
       }
     }
-    capturePickerFocus(this.app).restore();
+    if (!this.settingsWriter.isClosed()) capturePickerFocus(this.app).restore();
   }
 
   async loadSettings() {
@@ -505,8 +514,8 @@ export default class ZoteroConnector extends Plugin {
     };
   }
 
-  saveSettings(delay = 0): Promise<void> {
-    const batch = this.settingsWriter.request(delay);
+  saveSettings(delay = 0, restore?: () => void): Promise<void> {
+    const batch = this.settingsWriter.request(delay, restore);
     void batch.catch(reportApplyError);
     return batch;
   }

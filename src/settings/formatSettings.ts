@@ -207,7 +207,7 @@ export function importFields(
     const row = new Setting(list).setName(t(`settings.import.${key}`)).setDesc(format[key]);
     row.addButton((button) =>
       button
-        .setWarning()
+        .setDestructive()
         .setButtonText(t('settings.import.removeTemplate'))
         .onClick(() => {
           update({ [key]: undefined });

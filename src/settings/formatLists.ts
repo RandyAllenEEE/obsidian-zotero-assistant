@@ -3,6 +3,8 @@ import type ZoteroConnector from '../main';
 import type { CitationFormat, ExportFormat } from '../types';
 import type { SettingsTree } from '../searchable-settings';
 import { resolveUpdateLibraryNoteFormat } from '../updateLibraryNote';
+import { confirmAction } from '../utils/settings/confirm';
+import { commitSettings } from '../utils/settings/save-queue';
 import { observe } from '../utils/settings/lifecycle';
 import { citationFields, importFields } from './formatSettings';
 import { templateSearch } from './FormatSuggest';
@@ -17,36 +19,44 @@ export class FormatModal<T extends Entry> extends Modal {
   private busy = false;
 
   constructor(app: App, private title: string, initial: T, private renderFields: Editor<T>,
-    private commit: (value: T) => Promise<void>, private warnRename = false) {
+    private commit: (value: T) => Promise<void>, private warnRename = false,
+    private signal?: AbortSignal) {
     super(app);
     this.draft = { ...initial };
   }
 
+  private stop = () => this.close();
+
   onOpen() {
+    if (this.signal?.aborted) return this.close();
+    this.signal?.addEventListener('abort', this.stop, { once: true });
     this.setTitle(this.title);
     const host = new SettingGroup(this.contentEl).listEl;
     this.renderFields(host, this.draft, value => { this.draft = value; });
     if (this.warnRename) this.contentEl.createEl('p', { text: tr('editor.rename'), cls: 'setting-item-description' });
     const error = this.contentEl.createDiv({ cls: 'mod-warning', attr: { role: 'alert' } });
-    new Setting(this.contentEl)
-      .addButton(b => b.setButtonText(tr('editor.cancel')).onClick(() => { if (!this.busy) this.close(); }))
+    const actions = new Setting(this.contentEl);
+    actions.addButton(b => b.setButtonText(tr('editor.cancel')).onClick(() => { if (!this.busy) this.close(); }))
       .addButton(b => b.setButtonText(tr('editor.save')).setCta().onClick(async () => {
         if (this.busy) return;
         this.busy = true;
-        b.setDisabled(true);
+        actions.setDisabled(true);
         try {
-          await this.commit(this.draft);
+          await this.commit({ ...this.draft });
           this.close();
         } catch (e) {
           error.setText(e instanceof FormatError ? e.message : tr('editor.failure'));
         } finally {
           this.busy = false;
-          b.setDisabled(false);
+          actions.setDisabled(false);
         }
       }));
   }
 
-  onClose() { this.contentEl.empty(); }
+  onClose() {
+    this.signal?.removeEventListener('abort', this.stop);
+    this.contentEl.empty();
+  }
 }
 
 class FormatError extends Error {}
@@ -66,6 +76,8 @@ interface Collection<T extends Entry> {
 export function formatList<T extends Entry>(plugin: ZoteroConnector, formats: Collection<T>,
   kind: 'citation' | 'import', refresh: () => void): SettingDefinitionList {
   const entries = formats.read();
+  const displayed = entries.slice();
+  let confirming = false;
   const aliases = ['CSL', 'Pandoc', 'BibLaTeX', 'Nunjucks', tr(kind + '.heading'), tr('import.templateFile'),
     tr('citation.outputFormat'), tr('citation.citationStyle'), tr('import.imageOutputPath'), tr('import.outputPath')];
   const add = tr(kind + '.addButton');
@@ -90,13 +102,10 @@ export function formatList<T extends Entry>(plugin: ZoteroConnector, formats: Co
     busy = true;
     try {
       formats.replace(updated);
-      try {
-        await plugin.saveSettings();
-      } catch (e) {
+      await commitSettings(undo => plugin.saveSettings(0, undo), () => {
         if (formats.read() === updated) formats.replace(entries);
-        throw e;
-      }
-      if (plugin.settingsWriter.isClosed()) return;
+      });
+      if (plugin.settingsWriter.isClosed() || formats.read() !== updated) return;
       if (previous) formats.unregister(previous);
       if (next) formats.register(next);
       if (previous && previous.name !== next?.name) {
@@ -112,14 +121,30 @@ export function formatList<T extends Entry>(plugin: ZoteroConnector, formats: Co
   function edit(entry?: T) {
     const initial = entry ?? formats.create(entries.length + 1);
     new FormatModal(plugin.app, entry?.name || add, initial, formats.render,
-      draft => apply(entry, draft), !!entry).open();
+      draft => apply(entry, draft), !!entry, plugin.settingsWriter.signal).open();
   }
 
   return {
     type: 'list', heading: tr(kind === 'citation' ? 'citation.heading' : 'import.customImportFormats'),
     addItem: { name: add, action: () => edit() },
     emptyState: tr("editor.noFormats"),
-    onDelete: observe(async index => { if (entries[index]) await apply(entries[index]); }),
+    onDelete: observe(async index => {
+      const entry = displayed[index];
+      const current = () => !busy && !plugin.settingsWriter.isClosed() &&
+        formats.read() === entries && entries[index] === entry;
+      if (!entry || confirming || !current()) return;
+      confirming = true;
+      try {
+        // Wait for native list keyboard handling to restore row focus first.
+        await new Promise<void>(resolve => setTimeout(resolve, 0));
+        if (!current()) return;
+        const accepted = await confirmAction(plugin.app, tr('editor.confirmDelete'), entry.name,
+          tr('buttons.delete'), tr('editor.cancel'), plugin.settingsWriter.signal);
+        if (accepted && current()) await apply(entry);
+      } finally {
+        confirming = false;
+      }
+    }),
     items: entries.map(entry => ({
       name: entry.name, aliases,
       desc: 'format' in entry ? entry.format : entry.templatePath || entry.outputPathTemplate,
@@ -163,15 +188,13 @@ export function addFormatLists(tree: SettingsTree, plugin: ZoteroConnector, refr
           async value => {
             if (settings[key] !== previous || plugin.settingsWriter.isClosed()) throw new FormatError(tr('editor.stale'));
             settings[key] = value;
-            try {
-              await plugin.saveSettings();
-            } catch (e) {
+            await commitSettings(undo => plugin.saveSettings(0, undo), () => {
+              if (settings[key] !== value) return;
               if (previous) settings[key] = previous;
               else delete settings[key];
-              throw e;
-            }
-            refresh();
-          }).open();
+            });
+            if (!plugin.settingsWriter.isClosed()) refresh();
+          }, false, plugin.settingsWriter.signal).open();
       }
     };
   };

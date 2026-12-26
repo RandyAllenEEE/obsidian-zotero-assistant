@@ -617,7 +617,7 @@ export async function exportToMarkdown(
     ? explicitCiteKeys
     : await getCiteKeys(database);
   if (!explicitCiteKeys) params.onPickerClosed?.();
-  if (!citeKeys.length) return [];
+  if (params.signal?.aborted || !citeKeys.length) return [];
 
   const libraryID = citeKeys[0].library;
   let itemData: any;
@@ -840,12 +840,18 @@ export async function exportToMarkdown(
 
       if (!rendered) continue;
 
+      if (params.signal?.aborted) return createdOrUpdatedMarkdownFiles;
+      if ((params.isTargetCurrent && !params.isTargetCurrent(markdownPath)) ||
+          (file && app.vault.getAbstractFileByPath(markdownPath) !== file)) {
+        throw new Error('Import target changed');
+      }
       let targetFile: TFile;
       if (file) {
         await app.vault.modify(file, rendered);
         targetFile = file;
       } else {
         await mkMDDir(markdownPath);
+        if (params.signal?.aborted) return createdOrUpdatedMarkdownFiles;
         targetFile = await app.vault.create(markdownPath, rendered);
       }
 

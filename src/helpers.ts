@@ -5,12 +5,16 @@ import os from 'os';
 import path from 'path';
 
 export function getCurrentWindow(ownerWindow?: Window | null) {
-  const remote = require('electron').remote;
-  const focused = remote.BrowserWindow.getFocusedWindow();
-  if (!ownerWindow || ownerWindow === window) {
-    return remote.getCurrentWindow();
+  try {
+    const windows = require('electron').remote?.BrowserWindow;
+    if (!windows || typeof windows.getCurrentWindow !== 'function') return null;
+    const win = !ownerWindow || ownerWindow === window
+      ? windows.getCurrentWindow() : windows.getFocusedWindow?.();
+    if (typeof win?.isDestroyed !== 'function' || !win.webContents) return null;
+    return win;
+  } catch {
+    return null;
   }
-  return focused ?? remote.getCurrentWindow();
 }
 
 export function padNumber(n: number): string {

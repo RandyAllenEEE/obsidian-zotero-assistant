@@ -68,6 +68,8 @@ export interface ExportToMarkdownParams {
   database: DatabaseWithPort;
   exportFormat: ExportFormat;
   onPickerClosed?: () => void;
+  signal?: AbortSignal;
+  isTargetCurrent?: (path: string) => boolean;
 }
 
 export interface RenderCiteTemplateParams {
