@@ -26,7 +26,7 @@ In Obsidian 1.13 and later, search for options by localized label or English key
 
 - **Zotero** with the Better BibTeX plugin installed
 - **Better BibTeX** configured with Quick Copy set to BibLaTeX format
-- **Obsidian** version 1.11.4 or higher
+- **Obsidian** version 1.13.4 or higher
 
 ## Installation
 

@@ -118,7 +118,7 @@ export function formatList<T extends Entry>(plugin: ZoteroConnector, formats: Co
   return {
     type: 'list', heading: tr(kind === 'citation' ? 'citation.heading' : 'import.customImportFormats'),
     addItem: { name: add, action: () => edit() },
-    emptyState: add,
+    emptyState: tr("editor.noFormats"),
     onDelete: observe(async index => { if (entries[index]) await apply(entries[index]); }),
     items: entries.map(entry => ({
       name: entry.name, aliases,

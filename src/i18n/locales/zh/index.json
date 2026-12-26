@@ -190,6 +190,7 @@
       "positive": "请输入正整数。"
     },
     "editor": {
+      "noFormats": "暂无自定义格式。",
       "save": "保存",
       "cancel": "取消",
       "empty": "请输入格式名称。",

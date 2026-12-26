@@ -190,6 +190,7 @@
       "positive": "Enter a positive whole number."
     },
     "editor": {
+      "noFormats": "No custom formats yet.",
       "save": "Save",
       "cancel": "Cancel",
       "empty": "Enter a format name.",
