@@ -69,7 +69,7 @@ const DEFAULT_SETTINGS: ZoteroConnectorSettings = {
 
 【Markdown 语法硬性要求】
 1. **公式规范**：所有数学符号/变量/公式必须用 LaTeX。
-   - 行内：$V_{dc}$，$\eta$；独立：$$ P = UI $$
+   - 行内：$V_{dc}$，$\\eta$；独立：$$ P = UI $$
    - 禁止使用 unicode 字符表示数学含义。
 2. **结构规范**：
    - 仅使用 **H3 (###)** 及以下的层级作为章节标题。
@@ -90,7 +90,7 @@ const DEFAULT_SETTINGS: ZoteroConnectorSettings = {
 
 ### 技术要点与方法 (Methodology)
 - 电路结构或控制环路特点。
-- **关键参数提取**：列出 $V_{in}/V_{out}$、$P_{rated}$、$f_{sw}$、$\eta$、器件类型(SiC/GaN)等。
+- **关键参数提取**：列出 $V_{in}/V_{out}$、$P_{rated}$、$f_{sw}$、$\\eta$、器件类型(SiC/GaN)等。
 
 ### 创新与对比 (Innovation & Comparison)
 - 相比 SoA 方案的具体提升（效率/密度/成本）。

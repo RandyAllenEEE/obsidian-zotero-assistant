@@ -1,4 +1,4 @@
-import { App, Notice, TFile, requestUrl } from 'obsidian';
+import { App, Notice, TFile, loadPdfJs, requestUrl } from 'obsidian';
 import { ZoteroConnectorSettings } from '../types';
 import { getPdfUri, resolvePdfPath } from './pdfPath';
 
@@ -51,7 +51,7 @@ export const summarizePdf = async (
 
     const pdfBuffer = fs.readFileSync(pdfPath);
     const maxPages = settings.aiMaxPages || 10;
-    const textContent = await smartExtractText(app, pdfBuffer, maxPages);
+    const textContent = await smartExtractText(pdfBuffer, maxPages);
 
     if (!textContent || textContent.length < 100) {
       new Notice("⚠️ Zotero AI: Could not extract text from PDF.");
@@ -59,17 +59,7 @@ export const summarizePdf = async (
     }
 
     // Retrieve API Key from SecretStorage (async API)
-    const secretStorage = (app as any).secretStorage;
-    let apiKey = "";
-    if (secretStorage && settings.aiApiKeyId) {
-      try {
-        apiKey = await secretStorage.getSecret(settings.aiApiKeyId);
-      } catch (e) {
-        // getSecret may be sync in older Obsidian versions, fall back to direct call
-        apiKey = secretStorage.getSecret(settings.aiApiKeyId);
-      }
-    }
-
+    const apiKey = app.secretStorage.getSecret(settings.aiApiKeyId);
     if (!apiKey) {
       new Notice("❌ Zotero AI: Failed to retrieve API Key from SecretStorage.");
       return;
@@ -81,7 +71,7 @@ export const summarizePdf = async (
 
         【Markdown 语法硬性要求】
         1. **公式规范**：所有数学符号/变量/公式必须用 LaTeX。
-           - 行内：$V_{dc}$，$\eta$；独立：$$ P = UI $$
+           - 行内：$V_{dc}$，$\\eta$；独立：$$ P = UI $$
            - 禁止使用 unicode 字符表示数学含义。
         2. **结构规范**：
            - 仅使用 **H3 (###)** 及以下的层级作为章节标题。
@@ -102,7 +92,7 @@ export const summarizePdf = async (
 
         ### 技术要点与方法 (Methodology)
         - 电路结构或控制环路特点。
-        - **关键参数提取**：列出 $V_{in}/V_{out}$、$P_{rated}$、$f_{sw}$、$\eta$、器件类型(SiC/GaN)等。
+        - **关键参数提取**：列出 $V_{in}/V_{out}$、$P_{rated}$、$f_{sw}$、$\\eta$、器件类型(SiC/GaN)等。
 
         ### 创新与对比 (Innovation & Comparison)
         - 相比 SoA 方案的具体提升（效率/密度/成本）。
@@ -159,7 +149,7 @@ export const summarizePdf = async (
 
       // 4. Update File: replace anchor with AI summary
       const anchor = settings.aiSummaryAnchor || '%% AI Summary %%';
-      let newContent = fileContent.replace(anchor, `${aiText}\n\n`);
+      const newContent = fileContent.replace(anchor, `${aiText}\n\n`);
 
       if (newContent !== fileContent) {
         await app.vault.modify(file, newContent);
@@ -175,60 +165,25 @@ export const summarizePdf = async (
   }
 }
 
-// Helper Functions
-async function smartExtractText(app: App, arrayBuffer: Buffer, maxPagesConfig: number) {
-    // @ts-ignore
-    if (!window.pdfjsLib) {
-        await silentWarmup(app);
-    }
-    // @ts-ignore
-    if (!window.pdfjsLib) return null;
-
+// Loading the public PDF.js API avoids opening a temporary leaf or writing a dummy PDF.
+export async function smartExtractText(buffer: Buffer, maxPages: number): Promise<string | null> {
+  try {
+    const pdfjs = await loadPdfJs();
+    const task = pdfjs.getDocument({ data: new Uint8Array(buffer) });
     try {
-        // @ts-ignore
-        const doc = await window.pdfjsLib.getDocument(arrayBuffer).promise;
-        let fullText = "";
-        const maxPages = Math.min(doc.numPages, maxPagesConfig);
-
-        for (let i = 1; i <= maxPages; i++) {
-            const page = await doc.getPage(i);
-            const textContent = await page.getTextContent();
-            // @ts-ignore
-            fullText += textContent.items.map(item => item.str).join(" ") + "\n";
-        }
-        return fullText;
-    } catch (e) {
-        console.error("PDF Parse Error:", e);
-        return null;
+      const doc = await task.promise;
+      let fullText = "";
+      for (let i = 1; i <= Math.min(doc.numPages, maxPages); i++) {
+        const page = await doc.getPage(i);
+        const text = await page.getTextContent();
+        fullText += text.items.map((item: { str?: string }) => item.str ?? "").join(" ") + "\n";
+      }
+      return fullText;
+    } finally {
+      await task.destroy();
     }
-}
-
-async function silentWarmup(app: App) {
-    const allFiles = app.vault.getFiles();
-    let triggerFile = allFiles.find(f => f.extension === 'pdf');
-    let isTempFile = false;
-
-    if (!triggerFile) {
-        try {
-            const dummyPdfBase64 = "JVBERi0xLjQKJcOkw7zDtsOfCjIgMCBvYmoKPDwvTGVuZ3RoIDM+PnN0cmVhbQpxCnEKZW5kc3RyZWFtCmVuZG9iago0IDAgb2JqCjw8L1BhcmVudCAzIDAgUi9NZWRpYUJveFswIDAgNTk1LjI4IDg0MS44OV0vQ29udGVudHMgMiAwIFIvVHlwZS9QYWdlL1Jlc291cmNlczw8L1Byb2NTZXRbL1BERl0+Pj4+CmVuZG9iagozIDAgb2JqCjw8L0tpZHNbNCAwIFJdL1R5cGUvUGFnZXMvQ291bnQgMT4+CmVuZG9iago1IDAgb2JqCjw8L1Jvb3QgMyAwIFIvVHlwZS9DYXRhbG9nPj4KZW5kb2JqCjEgMCBvYmoKPDwvQ3JlYXRpb25EYXRlKEQ6MjAyMTAxMDEwMDAwMDBaKS9Nb2REYXRlKEQ6MjAyMTAxMDEwMDAwMDBaKS9Qcm9kdWNlcihQREYKitikPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDI0NiAwMDAwMCBuIAowMDAwMDAwMDE1IDAwMDAwIG4gCjAwMDAwMDAxODYgMDAwMDAgbiAKMDAwMDAwMDA2NiAwMDAwMCBuIAowMDAwMDAwMjEzIDAwMDAwIG4gCnRyYWlsZXIKPDwvU2l6ZSA2L0luZm8gMSAwIFIvUm9vdCA1IDAgUj4+CnN0YXJ0eHJlZgozMzcKJSVFT0YK";
-            const buffer = new Uint8Array(Buffer.from(dummyPdfBase64, 'base64')).buffer;
-            triggerFile = await app.vault.createBinary("obsidian-zotero-warmup.pdf", buffer);
-            isTempFile = true;
-        } catch (e) { return; }
-    }
-
-    const leaf = app.workspace.getLeaf(true);
-    await leaf.openFile(triggerFile, { active: false });
-
-    let attempts = 0;
-    // @ts-ignore
-    while (!window.pdfjsLib && attempts < 20) {
-        await new Promise(r => setTimeout(r, 100));
-        attempts++;
-    }
-
-    await new Promise(r => setTimeout(r, 500));
-
-    leaf.detach();
-    if (isTempFile) await app.vault.delete(triggerFile);
+  } catch (error) {
+    console.error("PDF Parse Error:", error);
+    return null;
+  }
 }
