@@ -53,7 +53,9 @@ export function zoteroSettings(
   fieldsFor(main, access).field({
     name: 'general.portNumber.label',
     desc: 'general.portNumber.description',
-    control: { type: 'number', placeholder: tr('general.portNumber.placeholder') },
+    control: { type: 'number', placeholder: tr('general.portNumber.placeholder'), min: 1, max: 65535, step: 1 },
+    validate: value => Number.isSafeInteger(value) && value >= 1 && value <= 65535,
+    validationMessage: tr("validation.port"),
     path: 'port',
     fromStorage: (value) => Number(value) || 0,
     toStorage: String,
@@ -191,12 +193,16 @@ export function zoteroSettings(
   });
   fieldsFor(images, access).field({
     name: 'image.quality.label',
-    control: { type: 'number', min: 0, max: 100 },
+    control: { type: 'number', min: 0, max: 100, step: 1 },
+    validate: value => Number.isSafeInteger(value) && value >= 0 && value <= 100,
+    validationMessage: tr("validation.quality"),
     path: 'pdfExportImageQuality'
   });
   fieldsFor(images, access).field({
     name: 'image.dpi.label',
-    control: { type: 'number', min: 0 },
+    control: { type: 'number', min: 0, step: 1 },
+    validate: value => Number.isSafeInteger(value) && value >= 0,
+    validationMessage: tr("validation.nonnegative"),
     path: 'pdfExportImageDPI',
     aliases: ['DPI']
   });
@@ -261,7 +267,9 @@ export function zoteroSettings(
   fieldsFor(ai, access).field({
     name: 'ai.maxPages.label',
     desc: 'ai.maxPages.description',
-    control: { type: 'number' },
+    control: { type: 'number', min: 1, step: 1 },
+    validate: value => Number.isSafeInteger(value) && value >= 1,
+    validationMessage: tr("validation.positive"),
     path: 'aiMaxPages',
     aliases: [],
     visible: enabled
@@ -269,7 +277,9 @@ export function zoteroSettings(
   fieldsFor(ai, access).field({
     name: 'ai.maxTextLength.label',
     desc: 'ai.maxTextLength.description',
-    control: { type: 'number' },
+    control: { type: 'number', min: 1, step: 1 },
+    validate: value => Number.isSafeInteger(value) && value >= 1,
+    validationMessage: tr("validation.positive"),
     path: 'aiMaxText',
     aliases: [],
     visible: enabled

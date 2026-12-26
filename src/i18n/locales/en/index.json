@@ -183,6 +183,12 @@
         "browse": "Select the pdfannots2json executable"
       }
     },
+    "validation": {
+      "port": "Enter an integer from 1 to 65535.",
+      "quality": "Enter an integer from 0 to 100.",
+      "nonnegative": "Enter a non-negative whole number.",
+      "positive": "Enter a positive whole number."
+    },
     "editor": {
       "save": "Save",
       "cancel": "Cancel",

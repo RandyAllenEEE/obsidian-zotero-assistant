@@ -183,6 +183,12 @@
         "browse": "选择 pdfannots2json 可执行文件"
       }
     },
+    "validation": {
+      "port": "请输入 1 至 65535 的整数。",
+      "quality": "请输入 0 至 100 的整数。",
+      "nonnegative": "请输入非负整数。",
+      "positive": "请输入正整数。"
+    },
     "editor": {
       "save": "保存",
       "cancel": "取消",
