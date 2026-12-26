@@ -183,6 +183,15 @@
         "browse": "选择 pdfannots2json 可执行文件"
       }
     },
+    "editor": {
+      "save": "保存",
+      "cancel": "取消",
+      "empty": "请输入格式名称。",
+      "duplicate": "已有同名命令，请换一个名称。",
+      "rename": "重命名会改变命令标识，可能需要重新绑定快捷键。",
+      "stale": "格式已更改，请重新打开编辑器。",
+      "failure": "保存失败，请重试。"
+    },
     "buttons": {
       "download": "下载",
       "browse": "浏览",

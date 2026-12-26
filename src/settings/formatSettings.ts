@@ -6,24 +6,8 @@ import type {
   CitationLinkType,
   ExportFormat,
   Format,
-  ZoteroConnectorSettings,
 } from '../types';
-import { resolveUpdateLibraryNoteFormat } from '../updateLibraryNote';
 import { findStyles, FormatSuggest, styleLabel, templateSearch } from './FormatSuggest';
-import { createSettingsList } from './settings-list';
-
-interface FormatActions<T> {
-  add: (format: T) => T[];
-  update: (index: number, format: T) => void;
-  remove: (index: number) => T[];
-}
-
-function formatList(container: HTMLElement) {
-  const list = createSettingsList(container);
-  list.addClass('zt-format');
-  return list;
-}
-
 function textField(
   list: HTMLElement,
   name: string,
@@ -35,20 +19,6 @@ function textField(
     text.inputEl.setAttribute('aria-label', name);
     text.setValue(value ?? '').onChange(change);
   });
-}
-
-function nameField(
-  list: HTMLElement,
-  value: string,
-  change: (value: string) => void,
-  remove?: () => void
-) {
-  const row = textField(list, t('settings.citation.name'), value, change);
-  if (remove) {
-    row.addExtraButton((button) =>
-      button.setIcon('trash-2').setTooltip(t('settings.citation.deleteButton')).onClick(remove)
-    );
-  }
 }
 
 function styleField(
@@ -91,12 +61,11 @@ export function changeOutputFormat(current: CitationFormat, format: Format): Cit
   return next;
 }
 
-function citationFields(
+export function citationFields(
   app: App,
   list: HTMLElement,
   initial: CitationFormat,
-  save: (format: CitationFormat) => void,
-  remove: () => void
+  save: (format: CitationFormat) => void
 ) {
   let format = initial;
   function update(patch: Partial<CitationFormat>) {
@@ -104,7 +73,7 @@ function citationFields(
     save(format);
   }
 
-  nameField(list, format.name, (name) => update({ name }), remove);
+  textField(list, t('settings.citation.name'), format.name, (name) => update({ name }));
   new Setting(list).setName(t('settings.citation.outputFormat')).addDropdown((dropdown) => {
     dropdown
       .addOptions({
@@ -186,13 +155,13 @@ function citationFields(
   renderOptions();
 }
 
-function importFields(
+export function importFields(
   app: App,
   list: HTMLElement,
   initial: ExportFormat,
   save: (format: ExportFormat) => void,
   findTemplate: ReturnType<typeof templateSearch>,
-  options: { remove?: () => void; updateNote?: boolean } = {}
+  updateNote = false
 ) {
   let format = initial;
   function update(patch: Partial<ExportFormat>) {
@@ -200,8 +169,8 @@ function importFields(
     save(format);
   }
 
-  if (!options.updateNote) {
-    nameField(list, format.name, (name) => update({ name }), options.remove);
+  if (!updateNote) {
+    textField(list, t('settings.import.name'), format.name, (name) => update({ name }));
     textField(
       list,
       t('settings.import.outputPath'),
@@ -249,106 +218,5 @@ function importFields(
 
   styleField(app, list, t('settings.import.bibliographyStyle'), format.cslStyle ?? '', (cslStyle) =>
     update({ cslStyle })
-  );
-}
-
-function editableFormats<T>(
-  container: HTMLElement,
-  formats: T[],
-  actions: FormatActions<T>,
-  header: Setting,
-  buttonText: string,
-  create: (number: number) => T,
-  draw: (list: HTMLElement, format: T, save: (format: T) => void, remove: () => void) => void
-) {
-  const cards = container.createDiv();
-  function render(items: T[]) {
-    formats = items;
-    cards.empty();
-    items.forEach((format, index) => {
-      draw(
-        formatList(cards),
-        format,
-        (next) => actions.update(index, next),
-        () => render(actions.remove(index))
-      );
-    });
-  }
-  header.addButton((button) =>
-    button
-      .setButtonText(buttonText)
-      .setCta()
-      .onClick(() => {
-        render(actions.add(create(formats.length + 1)));
-        cards.querySelector('input')?.select();
-      })
-  );
-  render(formats);
-}
-
-export function renderCitationFormats(
-  container: HTMLElement,
-  app: App,
-  formats: CitationFormat[],
-  actions: FormatActions<CitationFormat>
-) {
-  const header = new Setting(container).setHeading().setDesc(t('settings.citation.description'));
-  editableFormats<CitationFormat>(
-    container,
-    formats,
-    actions,
-    header,
-    t('settings.citation.addButton'),
-    (number) => ({ name: `Format #${number}`, format: 'formatted-citation' }),
-    (list, format, save, remove) => citationFields(app, list, format, save, remove)
-  );
-}
-
-export function renderImportFormats(
-  container: HTMLElement,
-  app: App,
-  settings: ZoteroConnectorSettings,
-  actions: FormatActions<ExportFormat> & {
-    saveHere: (format: ExportFormat) => void;
-    saveNote: (format: ExportFormat) => void;
-  }
-) {
-  const findTemplate = templateSearch(app);
-  const importHere = settings.importHereFormat ?? {
-    name: 'Import Here',
-    outputPathTemplate: '{{citekey}}.md',
-    imageOutputPathTemplate: '',
-    imageBaseNameTemplate: '',
-  };
-  const updateNote = resolveUpdateLibraryNoteFormat(settings) ?? {
-    ...importHere,
-    name: 'Update Item Note',
-  };
-  new Setting(container).setHeading().setName(t('settings.import.importHereSettings'));
-  importFields(app, formatList(container), importHere, actions.saveHere, findTemplate);
-  new Setting(container)
-    .setHeading()
-    .setName(t('settings.import.updateItemNoteSettings'))
-    .setDesc(t('settings.import.updateItemNoteDescription'));
-  importFields(app, formatList(container), updateNote, actions.saveNote, findTemplate, {
-    updateNote: true,
-  });
-
-  const header = new Setting(container)
-    .setHeading()
-    .setName(t('settings.import.customImportFormats'));
-  editableFormats(
-    container,
-    settings.exportFormats,
-    actions,
-    header,
-    t('settings.import.addButton'),
-    (number) => ({
-      name: `Import #${number}`,
-      outputPathTemplate: '{{citekey}}/',
-      imageOutputPathTemplate: '{{citekey}}/',
-      imageBaseNameTemplate: 'image',
-    }),
-    (list, format, save, remove) => importFields(app, list, format, save, findTemplate, { remove })
   );
 }

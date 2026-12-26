@@ -507,7 +507,6 @@ export default class ZoteroConnector extends Plugin {
 
   saveSettings(delay = 0): Promise<void> {
     const batch = this.settingsWriter.request(delay);
-    // Legacy React format actions return arrays synchronously.
     void batch.catch(reportApplyError);
     return batch;
   }

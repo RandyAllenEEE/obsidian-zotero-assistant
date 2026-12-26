@@ -1,4 +1,4 @@
-import { ItemView, Menu, TFile, WorkspaceLeaf, moment } from 'obsidian';
+import { ButtonComponent, DropdownComponent, ItemView, Menu, TFile, WorkspaceLeaf, moment } from 'obsidian';
 import React from 'react';
 import ReactDOM from 'react-dom';
 import { JSONTree, LabelRenderer, ValueRenderer } from 'react-json-tree';
@@ -169,36 +169,21 @@ function DataExporer({ plugin }: { plugin: ZoteroConnector }) {
     });
   }, []);
 
+  const toolbar = React.useRef<HTMLDivElement>(null);
+  React.useLayoutEffect(() => {
+    const host = toolbar.current;
+    if (!host) return;
+    new ButtonComponent(host).setButtonText('Prompt For Selection').onClick(promptForSelection);
+    const format = new DropdownComponent(host).addOption('', 'Preview Import Format');
+    plugin.settings.exportFormats.forEach((entry, index) => format.addOption(String(index), entry.name));
+    format.setValue(previewFormatIndex === null ? '' : String(previewFormatIndex))
+      .onChange(value => setPreviewFormatIndex(value ? Number(value) : null));
+    return () => host.empty();
+  }, [plugin, promptForSelection, previewFormatIndex, plugin.settings.exportFormats]);
+
   return (
     <div className="zt-json-viewer">
-      <div className="zt-json-viewer__btns">
-        <div>
-          <button onClick={promptForSelection}>Prompt For Selection</button>
-        </div>
-        <div>
-          <select
-            className="dropdown"
-            onChange={(e) => {
-              if ((e.target as HTMLSelectElement).value) {
-                setPreviewFormatIndex(
-                  Number((e.target as HTMLSelectElement).value)
-                );
-              } else {
-                setPreviewFormatIndex(null);
-              }
-            }}
-          >
-            <option value="">Preview Import Format</option>
-            {plugin.settings.exportFormats.map((e, index) => {
-              return (
-                <option key={index} value={index}>
-                  {e.name}
-                </option>
-              );
-            })}
-          </select>
-        </div>
-      </div>
+      <div className="zt-json-viewer__btns" ref={toolbar} />
 
       {error ? (
         <div>{error}</div>

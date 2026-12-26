@@ -183,6 +183,15 @@
         "browse": "Select the pdfannots2json executable"
       }
     },
+    "editor": {
+      "save": "Save",
+      "cancel": "Cancel",
+      "empty": "Enter a format name.",
+      "duplicate": "That command name is in use.",
+      "rename": "Renaming a format changes its command ID. You may need to reassign its hotkey.",
+      "stale": "This entry has changed. Reopen the editor.",
+      "failure": "Could not save. Try again."
+    },
     "buttons": {
       "download": "Download",
       "browse": "Browse",
