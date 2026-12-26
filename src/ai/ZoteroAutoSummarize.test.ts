@@ -1,7 +1,8 @@
-import { loadPdfJs } from "obsidian";
-import { smartExtractText } from "./ZoteroAutoSummarize";
+import { loadPdfJs, Notice, requestUrl, type App, type TFile } from "obsidian";
+import type { ZoteroConnectorSettings } from "../types";
+import { smartExtractText, summarizePdf } from "./ZoteroAutoSummarize";
 
-jest.mock("obsidian", () => ({ loadPdfJs: jest.fn() }), { virtual: true });
+jest.mock("obsidian", () => ({ loadPdfJs: jest.fn(), requestUrl: jest.fn(), Notice: jest.fn() }), { virtual: true });
 
 it("loads PDF.js without a vault and releases the worker after the configured pages", async () => {
   const destroy = jest.fn();
@@ -29,4 +30,53 @@ it("releases a failed PDF.js task without opening a file", async () => {
   } finally {
     log.mockRestore();
   }
+});
+
+jest.mock("fs", () => ({ promises: { readFile: jest.fn(async () => Buffer.from([1])) } }));
+
+describe("automatic and manual summaries", () => {
+  const file = { path: "Test.md" } as TFile;
+  const opts = { aiApiKeyId: "test-id", aiPrompt: "Test" } as ZoteroConnectorSettings;
+  const anchor = "%% AI Summary %%";
+  const uri = "file:///E:/Test.pdf";
+  let note: string;
+  const app = {
+    vault: {
+      read: () => anchor,
+      process: (_file: TFile, edit: (value: string) => string) => { note = edit(note); }
+    },
+    secretStorage: { getSecret: jest.fn() }
+  } as unknown as App;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    note = "New user edit\n" + anchor;
+    (app.secretStorage.getSecret as jest.Mock).mockReturnValue("dummy");
+    const getPage = async () => ({ getTextContent: async () => ({ items: [{ str: "x".repeat(120) }] }) });
+    (loadPdfJs as jest.Mock).mockResolvedValue({ getDocument: () => ({
+      promise: Promise.resolve({ numPages: 1, getPage }), destroy: jest.fn()
+    }) });
+    (requestUrl as jest.Mock).mockResolvedValue({ json: { choices: [{ message: { content: "$$x$$" } }] } });
+  });
+  it("keeps automatic success silent and preserves edits and TeX dollars", async () => {
+    await summarizePdf(app, file, opts, uri, "automatic");
+    expect(note).toBe("New user edit\n$$x$$\n\n");
+    expect(Notice).not.toHaveBeenCalled();
+  });
+  it("leaves a removed anchor alone", async () => {
+    note = "User removed the anchor";
+    await summarizePdf(app, file, opts, uri, "automatic");
+    expect(note).toBe("User removed the anchor");
+    expect(Notice).not.toHaveBeenCalled();
+  });
+  it("keeps feedback on manual commands", async () => {
+    await summarizePdf(app, file, opts, uri);
+    expect(Notice).toHaveBeenCalledTimes(3);
+    expect(note).toContain("$$x$$");
+  });
+  it("reports a missing secret without sending a request", async () => {
+    (app.secretStorage.getSecret as jest.Mock).mockReturnValue(null);
+    await summarizePdf(app, file, opts, uri, "automatic");
+    expect(requestUrl).not.toHaveBeenCalled();
+    expect(Notice).toHaveBeenCalledTimes(1);
+  });
 });

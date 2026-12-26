@@ -861,7 +861,7 @@ export async function exportToMarkdown(
 
       // Auto-trigger AI summary for first-import files when setting is enabled
       if (isFirstImport && params.settings.autoSummarize) {
-        void summarizePdf(app, targetFile, params.settings, pdfUrl);
+        void summarizePdf(app, targetFile, params.settings, pdfUrl, "automatic");
       }
     } catch (e) {
       new Notice(

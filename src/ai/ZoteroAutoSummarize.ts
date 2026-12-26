@@ -9,7 +9,8 @@ export const summarizePdf = async (
   app: App,
   file: TFile,
   settings: ZoteroConnectorSettings,
-  preferredPdfUri?: string | null
+  preferredPdfUri?: string | null,
+  mode: "manual" | "automatic" = "manual"
 ) => {
   // In-flight guard
   if (inFlightFiles.has(file.path)) {
@@ -35,21 +36,18 @@ export const summarizePdf = async (
     const pdfPath = resolvePdfPath(pdfLink);
     if (!pdfPath) return;
 
-    // Node fs is needed to read local file
-    const fs = require('fs');
-    if (!fs.existsSync(pdfPath)) {
-      new Notice(`❌ Zotero AI: PDF not found at ${pdfPath}`);
+    const anchor = settings.aiSummaryAnchor || '%% AI Summary %%';
+    if (!fileContent.includes(anchor)) return;
+
+    const apiKey = app.secretStorage.getSecret(settings.aiApiKeyId);
+    if (!apiKey) {
+      new Notice("❌ Zotero AI: Failed to retrieve API Key from SecretStorage.");
       return;
     }
 
-    // Check that the anchor exists before proceeding
-    if (!fileContent.includes(settings.aiSummaryAnchor || '%% AI Summary %%')) {
-      return; // Anchor not found
-    }
-
-    new Notice("🚀 Zotero AI: Reading PDF...");
-
-    const pdfBuffer = fs.readFileSync(pdfPath);
+    if (mode === "manual") new Notice("🚀 Zotero AI: Reading PDF...");
+    const fs = require('fs') as typeof import('fs');
+    const pdfBuffer = await fs.promises.readFile(pdfPath);
     const maxPages = settings.aiMaxPages || 10;
     const textContent = await smartExtractText(pdfBuffer, maxPages);
 
@@ -59,12 +57,6 @@ export const summarizePdf = async (
     }
 
     // Retrieve API Key from SecretStorage (async API)
-    const apiKey = app.secretStorage.getSecret(settings.aiApiKeyId);
-    if (!apiKey) {
-      new Notice("❌ Zotero AI: Failed to retrieve API Key from SecretStorage.");
-      return;
-    }
-
     // 3. AI Call
     const prompt = settings.aiPrompt || `
         你是一位电力电子(Power Electronics)领域的资深研究员。请阅读附件摘要，为我（电气工程学生）生成一份专业的学术速读笔记。
@@ -124,42 +116,38 @@ export const summarizePdf = async (
 
     const maxText = settings.aiMaxText || 50000;
 
-    new Notice("🤖 Zotero AI: Analyzing...");
+    if (mode === "manual") new Notice("🤖 Zotero AI: Analyzing...");
 
-    try {
-      const response = await requestUrl({
-        url: settings.aiApiUrl || "https://open.cherryin.net/v1/chat/completions",
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${apiKey}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          model: settings.aiModel,
-          messages: [
-            {
-              role: "user",
-              content: prompt + "\n\n论文内容摘要:\n" + textContent.substring(0, maxText)
-            }
-          ]
-        })
-      });
+    const response = await requestUrl({
+      url: settings.aiApiUrl || "https://open.cherryin.net/v1/chat/completions",
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${apiKey}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: settings.aiModel,
+        messages: [
+          {
+            role: "user",
+            content: prompt + "\n\n论文内容摘要:\n" + textContent.substring(0, maxText)
+          }
+        ]
+      })
+    });
 
-      const aiText = response.json.choices[0].message.content;
+    const aiText = response.json.choices[0].message.content;
+    if (typeof aiText !== "string" || !aiText.trim()) throw new Error("Empty summary");
 
-      // 4. Update File: replace anchor with AI summary
-      const anchor = settings.aiSummaryAnchor || '%% AI Summary %%';
-      const newContent = fileContent.replace(anchor, `${aiText}\n\n`);
-
-      if (newContent !== fileContent) {
-        await app.vault.modify(file, newContent);
-        new Notice("✅ Zotero AI: Summary generated.");
-      }
-
-    } catch (error) {
-      console.error(error);
-      new Notice("❌ Zotero AI Error: " + error.message);
-    }
+    // The user may edit the note while the model is running. Only replace a still-present anchor.
+    let inserted = false;
+    await app.vault.process(file, current => current.replace(anchor, () => {
+      inserted = true;
+      return aiText + "\n\n";
+    }));
+    if (inserted && mode === "manual") new Notice("✅ Zotero AI: Summary generated.");
+  } catch (error) {
+    new Notice("❌ Zotero AI Error: " + (error instanceof Error ? error.message : String(error)));
   } finally {
     inFlightFiles.delete(file.path);
   }
