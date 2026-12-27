@@ -158,7 +158,7 @@ export function resolveCitationLinkTarget(
 }
 
 function escapeMarkdownLinkText(text: string) {
-  return text.replace(/\]/g, '\\]');
+  return text.replace(/[\\[\]]/g, '\\$&');
 }
 
 function formatMarkdownLinkTarget(target: string) {

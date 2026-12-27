@@ -48,11 +48,12 @@ export function getFileCitekey(
 
 export function isFirstImport(
   app: FrontmatterApp,
-  existingFile: TFile | null | undefined
+  existingFile: TFile | null | undefined,
+  snapshot?: FileFrontmatter
 ): boolean {
   if (!existingFile) return true;
 
-  const frontmatter = getFileFrontmatter(app, existingFile);
+  const frontmatter = snapshot ?? getFileFrontmatter(app, existingFile);
   if (!frontmatter) return false;
 
   const latestImportTime = frontmatter.latest_import_time;

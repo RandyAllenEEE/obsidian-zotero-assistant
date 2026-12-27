@@ -12,11 +12,7 @@ import { getCAYW } from './bbt/cayw';
 import { capturePickerFocus } from './bbt/pickerFocus';
 import { exportToMarkdown, renderCiteTemplate } from './bbt/export';
 import { summarizePdf } from './ai/ZoteroAutoSummarize';
-import {
-  filesFromNotes,
-  insertNotesIntoCurrentDoc,
-  noteExportPrompt,
-} from './bbt/exportNotes';
+import { noteExportPrompt } from './bbt/exportNotes';
 import './bbt/template.helpers';
 import {
   currentVersion,
@@ -59,7 +55,7 @@ const DEFAULT_SETTINGS: ZoteroConnectorSettings = {
     imageBaseNameTemplate: '',
   },
   aiApiKeyId: '',
-  aiApiUrl: 'https://open.cherryin.net/v1/chat/completions',
+  aiApiUrl: '',
   aiModel: 'qwen/qwen3-omni-30b-a3b-thinking(free)',
   aiMaxPages: 10,
   aiMaxText: 50000,
@@ -186,14 +182,9 @@ export default class ZoteroConnector extends Plugin {
           port: this.settings.port,
         };
         try {
-          const notes = await noteExportPrompt(
-            database,
-            this.app.workspace.getActiveFile()?.parent?.path,
-            undefined, this.settingsWriter.signal
-          );
-          if (notes && focus.isCurrent()) {
-            insertNotesIntoCurrentDoc(editor, notes);
-          }
+          await noteExportPrompt(database, '', undefined, this.settingsWriter.signal, {
+            editor, path: this.app.workspace.getActiveFile()?.path ?? '', isCurrent: focus.canInsert,
+          });
         } finally {
           focus.restore();
         }
@@ -210,15 +201,10 @@ export default class ZoteroConnector extends Plugin {
           database: this.settings.database,
           port: this.settings.port,
         };
-        const notes = await noteExportPrompt(
-          database,
-          settings.noteImportFolder,
-          focus.restore, this.settingsWriter.signal
+        const files = await noteExportPrompt(
+          database, settings.noteImportFolder, focus.restore, this.settingsWriter.signal
         );
-        if (notes && !this.settingsWriter.isClosed()) {
-          const files = await filesFromNotes(settings.noteImportFolder, notes, this.settingsWriter.signal);
-          await this.openNotes(files, focus.isCurrent, settings);
-        }
+        if (!this.settingsWriter.isClosed()) await this.openNotes(files, focus.isCurrent, settings);
       },
     });
 
@@ -282,6 +268,7 @@ export default class ZoteroConnector extends Plugin {
           return;
         }
 
+        const original = editor.getValue();
         const citekey = getFileCitekey(this.app, file);
         if (!citekey) {
           new Notice(t('notices.noCitekeyInFrontmatter'));
@@ -320,7 +307,7 @@ export default class ZoteroConnector extends Plugin {
               database,
               exportFormat: localFormat,
               isTargetCurrent: path => path === localFormat.outputPathTemplate &&
-                this.app.vault.getFileByPath(path) === file,
+                this.app.vault.getFileByPath(path) === file && view.file === file && editor.getValue() === original,
             },
             this.pdfUtilityDirectory,
             [{ key: citekey, library: library }]
@@ -351,7 +338,7 @@ export default class ZoteroConnector extends Plugin {
       callback: () => {
         const activeFile = this.app.workspace.getActiveFile();
         if (activeFile && activeFile instanceof TFile && activeFile.extension === 'md') {
-          summarizePdf(this.app, activeFile, this.settings);
+          void summarizePdf(this.app, activeFile, { ...this.settings }, undefined, 'manual', this.settingsWriter.signal);
         } else {
           new Notice(t('notices.pleaseOpenMarkdownFile'));
         }
@@ -391,7 +378,7 @@ export default class ZoteroConnector extends Plugin {
           const citation = selected.format === 'template' && selected.template.trim()
             ? await renderCiteTemplate({ database, format: selected })
             : await getCAYW(selected, database);
-          if (citation && focus.isCurrent()) {
+          if (citation?.trim() && focus.canInsert()) {
             editor.replaceSelection(citation);
           }
         } finally {
@@ -433,7 +420,7 @@ export default class ZoteroConnector extends Plugin {
     this.removeCommand(`${exportCommandIDPrefix}${format.name}`);
   }
 
-  async runImport(name: string, citekey: string, library: number = 1) {
+  async runImport(name: string, citekey: string, library?: number) {
     const settings = structuredClone(this.settings);
     const format = settings.exportFormats.find((f) => f.name === name);
 
@@ -447,6 +434,10 @@ export default class ZoteroConnector extends Plugin {
     };
 
     if (citekey.startsWith('@')) citekey = citekey.substring(1);
+    const resolvedLibrary = library ?? await getLibForCiteKey(citekey, database);
+    if (resolvedLibrary == null) {
+      throw new Error(t('notices.couldNotFindLibrary').replace('{{citekey}}', citekey));
+    }
 
     await exportToMarkdown(
       {
@@ -455,7 +446,7 @@ export default class ZoteroConnector extends Plugin {
         exportFormat: { ...format },
       },
       this.pdfUtilityDirectory,
-      [{ key: citekey, library }]
+      [{ key: citekey, library: resolvedLibrary }]
     );
   }
 

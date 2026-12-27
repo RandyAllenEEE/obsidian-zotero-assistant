@@ -230,7 +230,6 @@ export function zoteroSettings(
   addFormatLists(tree, plugin, refresh);
 
   const ai = tree.group(tree.page('ai.heading'), 'ai');
-  const enabled = () => settings.autoSummarize;
   fieldsFor(ai, access).field({
     name: 'ai.autoTrigger.label',
     desc: 'ai.autoTrigger.description',
@@ -247,22 +246,20 @@ export function zoteroSettings(
     ]
   });
   ai.field('ai.apiKey.label', 'ai.apiKey.description', { type: 'secret' },
-    () => settings.aiApiKeyId || '', value => set('aiApiKeyId', value), ['API'], enabled);
+    () => settings.aiApiKeyId || '', value => set('aiApiKeyId', value), ['API']);
   fieldsFor(ai, access).field({
     name: 'ai.apiUrl.label',
     desc: 'ai.apiUrl.description',
     control: { type: 'text' },
     path: 'aiApiUrl',
-    aliases: [],
-    visible: enabled
+    aliases: []
   });
   fieldsFor(ai, access).field({
     name: 'ai.modelName.label',
     desc: 'ai.modelName.description',
     control: { type: 'text', placeholder: tr('ai.modelName.placeholder') },
     path: 'aiModel',
-    aliases: [],
-    visible: enabled
+    aliases: []
   });
   fieldsFor(ai, access).field({
     name: 'ai.maxPages.label',
@@ -271,8 +268,7 @@ export function zoteroSettings(
     validate: value => Number.isSafeInteger(value) && value >= 1,
     validationMessage: tr("validation.positive"),
     path: 'aiMaxPages',
-    aliases: [],
-    visible: enabled
+    aliases: []
   });
   fieldsFor(ai, access).field({
     name: 'ai.maxTextLength.label',
@@ -281,24 +277,21 @@ export function zoteroSettings(
     validate: value => Number.isSafeInteger(value) && value >= 1,
     validationMessage: tr("validation.positive"),
     path: 'aiMaxText',
-    aliases: [],
-    visible: enabled
+    aliases: []
   });
   fieldsFor(ai, access).field({
     name: 'ai.triggerAnchor.label',
     desc: 'ai.triggerAnchor.description',
     control: { type: 'text' },
     path: 'aiSummaryAnchor',
-    aliases: [],
-    visible: enabled
+    aliases: []
   });
   fieldsFor(ai, access).field({
     name: 'ai.prompt.label',
     desc: 'ai.prompt.description',
     control: { type: 'textarea', rows: 10 },
     path: 'aiPrompt',
-    aliases: [],
-    visible: enabled
+    aliases: []
   });
   return tree;
 }

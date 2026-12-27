@@ -1,34 +1,20 @@
-import type { App, TFile } from 'obsidian';
-
 import { extractLegacyPdfUri, getPdfUri, resolvePdfPath } from './pdfPath';
-
-const file = { path: 'notes/paper.md' } as TFile;
-
-function makeApp(frontmatter?: Record<string, unknown>): App {
-  return {
-    metadataCache: {
-      getFileCache: jest.fn(() => ({ frontmatter } as any)),
-    },
-  } as unknown as App;
-}
 
 describe('PDF URI resolution order', () => {
   it('prefers the URI supplied by the current import', () => {
     expect(
       getPdfUri(
-        makeApp({ zotero_pdf: 'file:///C:/frontmatter.pdf' }),
-        file,
+        { zotero_pdf: 'file:///C:/frontmatter.pdf' },
         '- **full-text pdf**: [PDF](file:///C:/legacy.pdf)',
         ' file:///C:/current.pdf '
       )
     ).toBe('file:///C:/current.pdf');
   });
 
-  it('reads zotero_pdf from metadata cache', () => {
+  it('reads zotero_pdf from the current frontmatter', () => {
     expect(
       getPdfUri(
-        makeApp({ zotero_pdf: ' file:///C:/frontmatter.pdf ' }),
-        file,
+        { zotero_pdf: ' file:///C:/frontmatter.pdf ' },
         ''
       )
     ).toBe('file:///C:/frontmatter.pdf');
@@ -37,15 +23,14 @@ describe('PDF URI resolution order', () => {
   it('falls back to legacy body links', () => {
     expect(
       getPdfUri(
-        makeApp(),
-        file,
+        undefined,
         '- **full-text pdf**: [PDF](file:///C:/Paper%20(final).pdf)'
       )
     ).toBe('file:///C:/Paper%20(final).pdf');
   });
 
   it('returns undefined when no PDF source is available', () => {
-    expect(getPdfUri(makeApp(), file, 'No PDF link')).toBeUndefined();
+    expect(getPdfUri(undefined, 'No PDF link')).toBeUndefined();
   });
 });
 

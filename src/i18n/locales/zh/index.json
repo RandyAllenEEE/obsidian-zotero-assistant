@@ -79,7 +79,7 @@
       "heading": "AI摘要",
       "autoTrigger": {
         "label": "自动触发AI摘要",
-        "description": "打开带有锚点和PDF链接的笔记时自动触发AI摘要。"
+        "description": "首次完整导入后自动生成摘要。关闭后仍可配置并手动生成摘要。"
       },
       "apiKey": {
         "label": "API密钥",
@@ -87,7 +87,7 @@
       },
       "apiUrl": {
         "label": "API URL",
-        "description": "完整API URL"
+        "description": "填写完整的对话补全接口地址，留空时不会发送请求。"
       },
       "modelName": {
         "label": "模型名称",
@@ -222,6 +222,34 @@
     "triggerAiSummary": "触发AI摘要"
   },
   "notices": {
+    "invalidPath": "笔记请使用以 .md 结尾的库内路径，图片目录应与笔记路径分开。",
+    "conflict": "目标已变化或属于其他条目，请检查笔记后重试。",
+    "invalidYaml": "笔记属性格式无效。",
+    "blank": "没有可导入的内容。",
+    "skipped": "已跳过的条目",
+    "partial": "部分图片未导入，请同步图片后重试。",
+    "missingImage": "图片不可用或无法核实归属，请同步图片并检查 Zotero 本地 API。",
+    "missingKey": "部分条目缺少引用键或无法确认所属文献库，已跳过。",
+    "ambiguous": "无法唯一确定条目或文献库。",
+    "unavailable": "未能取得可用的 Zotero 条目数据。",
+    "timeout": "Zotero 请求超时，请在恢复响应后重试。",
+    "aiKey": "请先在 AI 摘要设置中选择 API 密钥。",
+    "aiSecret": "Obsidian 无法读取所选的 API 密钥。",
+    "aiReading": "正在读取 PDF…",
+    "aiText": "未能从 PDF 中提取足够的文本。",
+    "aiAnalyzing": "正在生成 AI 摘要…",
+    "aiDone": "已插入 AI 摘要。",
+    "aiFailed": "AI 摘要生成失败。",
+    "aiEmpty": "服务返回的摘要为空。",
+    "aiEndpoint": "请先配置有效的 AI 接口地址。",
+    "aiNoPdf": "当前笔记未关联可读取的 PDF。",
+    "aiAnchor": "笔记中未找到摘要占位符。",
+    "aiChanged": "笔记或 PDF 已变化，未插入摘要。",
+    "selectItems": "选择文献",
+    "previewFormat": "预览导入格式",
+    "copyPath": "复制模板路径",
+    "copyLoop": "复制模板循环",
+    "badFormat": "笔记路径应以 .md 结尾，请另设图片目录。",
     "importHereNotConfigured": "“导入到此处”格式未配置。",
     "updateLibraryNoteNotConfigured": "没有可用于更新条目笔记的导入格式。",
     "noActiveFile": "未找到活动文件",

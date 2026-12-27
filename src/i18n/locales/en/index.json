@@ -79,7 +79,7 @@
       "heading": "AI Summary",
       "autoTrigger": {
         "label": "Auto-trigger AI Summary",
-        "description": "Automatically trigger AI summary when opening a note with anchor and PDF link."
+        "description": "Generate a summary after the first complete import. Manual summaries remain available when this is off."
       },
       "apiKey": {
         "label": "API Key",
@@ -87,7 +87,7 @@
       },
       "apiUrl": {
         "label": "API URL",
-        "description": "Full API URL"
+        "description": "Full chat completions URL. No request is sent if empty."
       },
       "modelName": {
         "label": "Model Name",
@@ -222,6 +222,34 @@
     "triggerAiSummary": "Trigger AI Summary"
   },
   "notices": {
+    "invalidPath": "Use a vault-relative path ending in .md for notes and a separate folder for images.",
+    "conflict": "The target changed or belongs to another item. Retry after checking the note.",
+    "invalidYaml": "Invalid note properties.",
+    "blank": "No content to import.",
+    "skipped": "Skipped entries",
+    "partial": "Incomplete import. Sync the missing images and retry.",
+    "missingImage": "Image unavailable or ownership unverified. Sync images and enable the Zotero local API.",
+    "missingKey": "Skipped items with missing citation keys or unresolved libraries.",
+    "ambiguous": "Cannot uniquely identify the item or library.",
+    "unavailable": "Zotero returned no usable item data.",
+    "timeout": "Zotero request timed out. Retry when Zotero responds.",
+    "aiKey": "Configure an API key for AI summaries.",
+    "aiSecret": "Obsidian could not retrieve the selected API key.",
+    "aiReading": "Reading the PDF…",
+    "aiText": "Could not extract enough text from the PDF.",
+    "aiAnalyzing": "Generating the AI summary…",
+    "aiDone": "AI summary inserted.",
+    "aiFailed": "AI summary failed.",
+    "aiEmpty": "The service returned an empty summary.",
+    "aiEndpoint": "Set a valid AI endpoint before requesting a summary.",
+    "aiNoPdf": "No readable PDF is linked to this note.",
+    "aiAnchor": "The summary placeholder is missing from the note.",
+    "aiChanged": "The target or PDF changed. Summary not inserted.",
+    "selectItems": "Select items",
+    "previewFormat": "Preview import format",
+    "copyPath": "Copy template path",
+    "copyLoop": "Copy template for loop",
+    "badFormat": "Use a .md note path and a different image folder.",
     "importHereNotConfigured": "Import Here format is not configured.",
     "updateLibraryNoteNotConfigured": "No import format is available for updating item notes.",
     "noActiveFile": "No active file found",

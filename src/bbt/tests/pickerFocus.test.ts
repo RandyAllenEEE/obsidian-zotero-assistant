@@ -9,7 +9,7 @@ jest.mock('obsidian', () => ({ MarkdownView: class MarkdownView {} }), {
 jest.mock('../../helpers', () => ({ getCurrentWindow: jest.fn() }));
 
 function fixture(signal?: AbortSignal) {
-  const editor = { focus: jest.fn() };
+  const editor = { focus: jest.fn(), getValue: jest.fn(() => 'input'), listSelections: jest.fn(() => [0]) };
   const file = { path: 'Original.md' };
   const ownerWindow = {};
   const leaf = { view: { containerEl: { ownerDocument: { defaultView: ownerWindow } } } };
@@ -90,4 +90,13 @@ it('does not reject a completed import if the window closes during focus restora
   win.focus.mockImplementation(() => { throw Error('window gone'); });
   expect(() => focus.restore()).not.toThrow();
   expect(editor.focus).not.toHaveBeenCalled();
+});
+
+it('does not replace text if the editor content or selection changed during a picker', () => {
+  const { focus, editor } = fixture();
+  expect(focus.canInsert()).toBe(true);
+  editor.listSelections.mockReturnValueOnce([2]);
+  expect(focus.canInsert()).toBe(false);
+  editor.getValue.mockReturnValue('changed');
+  expect(focus.canInsert()).toBe(false);
 });

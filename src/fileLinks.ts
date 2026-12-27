@@ -88,7 +88,7 @@ export function fileUriToLocalPath(fileUri: string): string {
 export function formatMarkdownLink(text: unknown, target: string): string {
   const label =
     typeof text === 'string' && text.trim() ? text.trim() : 'Attachment';
-  const escapedLabel = label.replace(/\]/g, '\\]');
+  const escapedLabel = label.replace(/[\\[\]]/g, '\\$&');
   const destination = /[\s()]/.test(target) ? `<${target}>` : target;
 
   return `[${escapedLabel}](${destination})`;

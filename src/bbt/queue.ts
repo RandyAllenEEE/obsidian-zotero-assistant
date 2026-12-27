@@ -252,7 +252,7 @@ export class Queue<T = unknown> {
       this.queueRunning.size < this.maxConcurrent
     ) {
       /* Wait if it is too soon */
-      if (Date.now() - this.lastRun < this.minCycle) {
+      if (this.minCycle > 0 && Date.now() - this.lastRun < this.minCycle) {
         if (this.nextTimer === null) {
           this.nextTimer = new Promise((resolve) =>
             activeWindow.setTimeout(() => {

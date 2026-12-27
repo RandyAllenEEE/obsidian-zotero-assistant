@@ -61,6 +61,15 @@ export class FormatModal<T extends Entry> extends Modal {
 
 class FormatError extends Error {}
 
+export function validatePaths(format: ExportFormat) {
+  const note = format.outputPathTemplate?.trim().replace(/\\/g, '/') || '';
+  const images = format.imageOutputPathTemplate?.trim().replace(/\\/g, '/').replace(/\/+$/, '') || '';
+  if (!/\.md$/i.test(note) || note.toLowerCase() === images.toLowerCase() ||
+      [note, images].some(p => p.split('/').includes('..'))) {
+    throw new FormatError(i18n.t('notices.badFormat'));
+  }
+}
+
 interface Collection<T extends Entry> {
   read: () => T[];
   replace: (entries: T[]) => void;
@@ -87,6 +96,7 @@ export function formatList<T extends Entry>(plugin: ZoteroConnector, formats: Co
     if (busy || plugin.settingsWriter.isClosed() || entries !== formats.read()) {
       throw new FormatError(tr('editor.stale'));
     }
+    if (next && 'outputPathTemplate' in next) validatePaths(next);
     if (next && !next.name.trim()) throw new FormatError(tr('editor.empty'));
     if (next && (entries.some(e => e !== previous && e.name === next.name) ||
         formats.otherIds().includes(formats.prefix + next.name))) {
@@ -187,6 +197,7 @@ export function addFormatLists(tree: SettingsTree, plugin: ZoteroConnector, refr
           (host, draft, change) => importFields(app, host, draft, change, templateSearch(app), update),
           async value => {
             if (settings[key] !== previous || plugin.settingsWriter.isClosed()) throw new FormatError(tr('editor.stale'));
+            if (!update) validatePaths(value);
             settings[key] = value;
             await commitSettings(undo => plugin.saveSettings(0, undo), () => {
               if (settings[key] !== value) return;
@@ -205,7 +216,7 @@ export function addFormatLists(tree: SettingsTree, plugin: ZoteroConnector, refr
   imports.push(formatList<ExportFormat>(plugin, {
     prefix: 'zdc-exp-', otherIds: () => settings.citeFormats.map(f => 'zdc-' + f.name),
     read: () => settings.exportFormats, replace: entries => { settings.exportFormats = entries; },
-    create: n => ({ ...empty, name: 'Import #' + n, outputPathTemplate: '{{citekey}}/',
+    create: n => ({ ...empty, name: 'Import #' + n, outputPathTemplate: '{{citekey}}.md',
       imageOutputPathTemplate: '{{citekey}}/', imageBaseNameTemplate: 'image' }),
     render: renderImport, register: entry => plugin.addExportCommand(entry),
     unregister: entry => plugin.removeExportCommand(entry)

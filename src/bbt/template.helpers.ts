@@ -53,8 +53,8 @@ export function getLastExport(md: string): moment.Moment {
   return match ? moment(match[1], moment.ISO_8601, true) : moment.invalid();
 }
 
-export function appendExportDate(md: string): string {
-  return md + `\n\n%% Import Date: ${moment().toISOString(true)} %%\n`;
+export function appendExportDate(md: string, date: moment.Moment = moment()): string {
+  return md + `\n\n%% Import Date: ${date.toISOString(true)} %%\n`;
 }
 
 export function getExistingAnnotations(md: string): string {

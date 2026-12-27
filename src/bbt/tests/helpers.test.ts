@@ -23,12 +23,12 @@ describe('mkMDDir()', () => {
       },
     } as any;
 
-    await mkMDDir('mock');
+    await mkMDDir('folder/mock.md');
 
     expect(global.app.vault.createFolder as jest.Mock).not.toBeCalled();
   });
 
-  it('does call createFolder if path exists', async () => {
+  it('does call createFolder if path is missing', async () => {
     global.app = {
       vault: {
         adapter: {
@@ -38,7 +38,7 @@ describe('mkMDDir()', () => {
       },
     } as any;
 
-    await mkMDDir('mock');
+    await mkMDDir('folder/mock.md');
 
     expect(global.app.vault.createFolder as jest.Mock).toBeCalled();
   });

@@ -11,15 +11,18 @@ import {
 } from './citationLinks';
 import { LoadingModal } from './LoadingModal';
 import { defaultHeaders, getPort } from './helpers';
-import { getBibFromCiteKeys } from './jsonRPC';
+import { getBibFromCiteKeys, getLibForCiteKey } from './jsonRPC';
 import { ZQueue } from './queue';
+import { deadline, origin } from './connection';
+import i18n from '../i18n/config';
 import { prepareWindowsPicker } from './windowsPicker';
 
 export function getCiteKeyFromAny(item: any): CiteKey | null {
-  if (!item.citekey && !item.citationKey) return null;
+  const key = item?.citekey || item?.citationKey || item?.['citation-key'];
+  if (typeof key !== 'string' || !key.trim()) return null;
 
   return {
-    key: item.citekey || item.citationKey,
+    key: key.trim(),
     library: item.libraryID,
   };
 }
@@ -30,31 +33,32 @@ async function requestPicker(
 ): Promise<string> {
   const modal = new LoadingModal(app, 'Awaiting item selection from Zotero...');
   modal.open();
-  const stopWatching = await prepareWindowsPicker(url);
+  let stopWatching: () => void;
   try {
-    return await request({
+    stopWatching = await prepareWindowsPicker(url);
+    return await deadline(request({
       method: jsonBody ? 'POST' : 'GET',
       url,
       headers: defaultHeaders,
       ...(jsonBody
         ? { contentType: 'application/json', body: JSON.stringify(jsonBody) }
         : {}),
-    });
+    }), 10 * 60 * 1000);
   } finally {
     modal.close();
     stopWatching?.();
   }
 }
 
-let cachedIsRunning = false;
+let readyOrigin = '';
 let lastCheck = 0;
 
 export async function isZoteroRunning(
   database: DatabaseWithPort,
   silent?: boolean
 ) {
-  if (cachedIsRunning && Date.now() - lastCheck < 1000 * 30) {
-    return cachedIsRunning;
+  if (readyOrigin === origin(database) && Date.now() - lastCheck < 1000 * 30) {
+    return true;
   }
 
   let modal: LoadingModal;
@@ -62,49 +66,17 @@ export async function isZoteroRunning(
     modal = new LoadingModal(app, 'Fetching data from Zotero...');
     modal.open();
   }
-  const qid = Symbol();
   try {
-    await ZQueue.wait(qid);
-    const res = await request({
-      method: 'GET',
-      url: `http://127.0.0.1:${getPort(
-        database.database,
-        database.port
-      )}/better-bibtex/cayw?probe=true`,
-      headers: defaultHeaders,
-    });
-
-    modal?.close();
-    cachedIsRunning = res === 'ready';
+    const res = await ZQueue.run(() => deadline(request({
+      method: 'GET', url: origin(database) + '/better-bibtex/cayw?probe=true', headers: defaultHeaders,
+    })));
+    readyOrigin = res === 'ready' ? origin(database) : '';
     lastCheck = Date.now();
-    ZQueue.end(qid);
-    return cachedIsRunning;
-  } catch (e) {
-    modal?.close();
-    !silent &&
-      new Notice(
-        'Cannot connect to Zotero. Please ensure it is running and the Better BibTeX plugin is installed',
-        10000
-      );
-    ZQueue.end(qid);
+    return !!readyOrigin;
+  } catch {
+    if (!silent) new Notice(i18n.t('notices.unavailable'), 10000);
     return false;
-  }
-}
-
-function getQueryParams(format: CitationFormat) {
-  switch (format.format) {
-    case 'formatted-bibliography':
-      return 'format=formatted-bibliography';
-    case 'formatted-citation':
-      return `format=formatted-citation${format.cslStyle ? `&style=${format.cslStyle}` : ''
-        }`;
-    case 'pandoc':
-      return `format=pandoc${format.brackets ? '&brackets=true' : ''}`;
-    case 'latex':
-      return `format=latex&command=${format.command || 'cite'}`;
-    case 'biblatex':
-      return `format=biblatex&command=${format.command || 'autocite'}`;
-  }
+  } finally { modal?.close(); }
 }
 
 export async function getCAYW(
@@ -126,14 +98,14 @@ export async function getCAYW(
     if (format.format === 'formatted-citation' && citationLinkType !== 'none') {
       const endpoint = `http://127.0.0.1:${getPort(database.database, database.port)}/better-bibtex/cayw`;
       const { raw, linked } = await ZQueue.run(async () => {
-        const probe = await requestUrl({
+        const probe = await deadline(requestUrl({
           method: 'POST',
           url: `${endpoint}?probe=true`,
           headers: defaultHeaders,
           contentType: 'application/json',
           body: '{}',
           throw: false,
-        });
+        }));
         if (probe.status === 400 && probe.text.trim() === 'Endpoint does not support method') {
           new Notice('This Better BibTeX version cannot add citation links. Inserting a plain citation; update Better BibTeX to enable links.', 10000);
           const params = new URLSearchParams({ format: 'formatted-citation' });
@@ -164,11 +136,10 @@ export async function getCAYW(
           const itemPath = getZoteroMetadataPath(items[0]);
           if (itemPath) {
             try {
-              const item = JSON.parse(await request({
-                method: 'GET',
-                url: `http://127.0.0.1:${getPort(database.database, database.port)}${itemPath}`,
+              const item = JSON.parse(await deadline(request({
+                method: 'GET', url: origin(database) + itemPath,
                 headers: { 'Zotero-API-Version': '3' },
-              }));
+              })));
               linkResolution = resolveCitationLinkTarget([item], citationLinkType);
             } catch {
               // If the local API is unavailable, keep the formatted citation.
@@ -235,25 +206,21 @@ export interface CiteKey {
 export async function getCiteKeys(
   database: DatabaseWithPort
 ): Promise<CiteKey[]> {
-  try {
-    const json = await getCAYWJSON(database);
-
-    if (!json) return [];
-
-    const citeKeys = json
-      .map((e: any) => {
-        return getCiteKeyFromAny(e);
-      })
-      .filter((e: any) => !!e);
-
-    if (!citeKeys.length) {
-      return [];
+  const items = await getCAYWJSON(database);
+  if (!items) return [];
+  const keys: CiteKey[] = [];
+  for (const item of items) {
+    const entry = getCiteKeyFromAny(item);
+    if (!entry) continue;
+    if (!Number.isInteger(entry.library)) {
+      const library = await getLibForCiteKey(entry.key, database);
+      if (library == null) continue;
+      entry.library = library;
     }
-
-    return citeKeys;
-  } catch (e) {
-    return [];
+    keys.push(entry);
   }
+  if (keys.length !== items.length) new Notice(i18n.t('notices.missingKey'), 8000);
+  return keys;
 }
 
 export async function getCAYWJSON(database: DatabaseWithPort) {
@@ -268,7 +235,9 @@ export async function getCAYWJSON(database: DatabaseWithPort) {
     )}/better-bibtex/cayw?format=translate&translator=36a3b0b5-bad0-4a04-b79b-441c7cef77db&exportNotes=false`));
 
     if (res) {
-      return JSON.parse(res).items || [];
+      const items = JSON.parse(res)?.items;
+      if (!Array.isArray(items)) throw Error(i18n.t('notices.unavailable'));
+      return items;
     } else {
       return null;
     }

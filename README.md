@@ -2,6 +2,10 @@
 
 A powerful integration plugin that seamlessly connects Zotero with Obsidian, allowing you to manage citations, bibliographies, notes, and PDF annotations directly within your Obsidian vault.
 
+## Local changes since v5.0.1
+
+Import embedded Zotero note images in place, including notes without a PDF. During a batch update, a missing image leaves the affected note unchanged while the other papers continue. See [Import behavior and upstream review](docs/import-updates.md) for examples, compatibility and retry instructions.
+
 ## What's New in v5.0.1
 
 Edit citation and import formats in native dialogs. When automatic summaries are enabled, Zotero Assistant reads PDFs in the background without opening a tab or creating temporary files. Manual summaries still show progress.
@@ -29,7 +33,8 @@ In Obsidian 1.13 and later, search for options by localized label or English key
 ## Prerequisites
 
 - **Zotero** with the Better BibTeX plugin installed
-- **Better BibTeX** configured with Quick Copy set to BibLaTeX format
+- **Bibliographies** require a CSL style in the format or a compatible bibliography style in Zotero Quick Copy
+- **Embedded images** require Zotero’s local API and locally available image files
 - **Obsidian** version 1.13.4 or higher
 
 ## Installation
@@ -58,8 +63,9 @@ Update the npm version with `npm version X.Y.Z --no-git-tag-version`, run `npm r
 ### AI Summary Configuration (Optional)
 
 1. Obtain an API key from your preferred OpenAI-compatible service
-2. Enter your API URL and model name in the AI Summary Settings section
-3. Customize the AI prompt to suit your needs
+2. Select the key in Obsidian SecretStorage and enter the complete chat completions URL and model name in AI Summary. An empty URL disables sending requests. Saved URLs remain unchanged.
+3. Add the configured summary placeholder (default `%% AI Summary %%`) to a note with a local PDF. Choose a service you trust with the extracted PDF text.
+4. Use **Trigger AI Summary** at any time, or enable automatic summaries for first complete imports. Keep the placeholder inside a `persist` block if the generated text should survive later template updates.
 
 ## Usage
 
@@ -95,7 +101,9 @@ Define custom export formats for note imports:
 3. Define the output path template
 4. Configure the template content
 
-After a successful import, the plugin manages `citekey`, `latest_import_time`, and `zotero_pdf` in the note frontmatter. Templates do not need to declare these fields; if they do, the plugin writes the final values after rendering.
+For a new format, use a note path such as `Papers/{{citekey}}.md` and a separate image directory such as `Papers/images/{{citekey}}/`. Include `{{markdownNotes}}` to render child notes with embedded images. Back up handwritten text before changing templates. A template update replaces the generated body and properties. Keep personal text in named `persist` blocks and define any required properties in the template.
+
+After a successful template import, the plugin manages `citekey`, `latest_import_time`, and `zotero_pdf` in the note frontmatter. Templates do not need to declare these fields; if they do, the plugin writes the final values after rendering.
 
 The **Update Item Note** command refreshes the active note in place using its frontmatter `citekey`. A dedicated update format can be configured in settings. For existing configurations without one, the plugin uses the first custom import format and then falls back to the Import Here format.
 

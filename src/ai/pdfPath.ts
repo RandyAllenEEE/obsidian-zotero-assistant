@@ -1,9 +1,5 @@
-import type { App, TFile } from 'obsidian';
-
 import { fileUriToLocalPath } from '../fileLinks';
-import { getFileFrontmatter, getFrontmatterString } from '../frontmatter';
-
-type PdfPathApp = Pick<App, 'metadataCache'>;
+import { FileFrontmatter, getFrontmatterString } from '../frontmatter';
 
 export function extractLegacyPdfUri(fileContent: string): string | undefined {
   const match = fileContent.match(
@@ -15,21 +11,14 @@ export function extractLegacyPdfUri(fileContent: string): string | undefined {
 }
 
 export function getPdfUri(
-  app: PdfPathApp,
-  file: TFile,
+  fields: FileFrontmatter | undefined,
   fileContent: string,
   preferredPdfUri?: string | null
 ): string | undefined {
   const preferred = preferredPdfUri?.trim();
   if (preferred) return preferred;
 
-  const frontmatterUri = getFrontmatterString(
-    getFileFrontmatter(app, file),
-    'zotero_pdf'
-  );
-  if (frontmatterUri) return frontmatterUri;
-
-  return extractLegacyPdfUri(fileContent);
+  return getFrontmatterString(fields, 'zotero_pdf') ?? extractLegacyPdfUri(fileContent);
 }
 
 export function resolvePdfPath(pdfUri: string): string | undefined {

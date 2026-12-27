@@ -191,3 +191,7 @@ describe('parseCaywCitationResponse()', () => {
       .toBe('multi-select');
   });
 });
+
+it('keeps IEEE brackets in the clickable label', () => {
+  expect(formatCitationMarkdownLink('[1]', 'https://example.org')).toBe('[\\[1\\]](https://example.org)');
+});

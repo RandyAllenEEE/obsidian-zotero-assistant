@@ -16,9 +16,8 @@ export function getPort(database: Database, port?: string) {
 }
 
 export async function mkMDDir(mdPath: string) {
-  const dir = path.dirname(mdPath);
-
-  if (await app.vault.adapter.exists(dir)) return;
+  const dir = path.posix.dirname(mdPath);
+  if (!dir || dir === '.' || await app.vault.adapter.exists(dir)) return;
 
   await app.vault.createFolder(dir);
 }
@@ -161,7 +160,7 @@ export function getLocalURI(
   let url = '';
 
   if (/group/.test(uri)) {
-    url = uri.replace('http://zotero.org', prefix);
+    url = uri.replace(/^https?:\/\/zotero\.org/, prefix);
   } else {
     url = `${prefix}/library/items/${itemId}`;
   }

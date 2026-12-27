@@ -2,7 +2,8 @@ import { loadPdfJs, Notice, requestUrl, type App, type TFile } from "obsidian";
 import type { ZoteroConnectorSettings } from "../types";
 import { smartExtractText, summarizePdf } from "./ZoteroAutoSummarize";
 
-jest.mock("obsidian", () => ({ loadPdfJs: jest.fn(), requestUrl: jest.fn(), Notice: jest.fn() }), { virtual: true });
+jest.mock("../i18n/config", () => ({t: (key: string) => key}));
+jest.mock("obsidian", () => ({ getFrontMatterInfo: () => ({exists:false}), loadPdfJs: jest.fn(), requestUrl: jest.fn(), Notice: jest.fn() }), { virtual: true });
 
 it("loads PDF.js without a vault and releases the worker after the configured pages", async () => {
   const destroy = jest.fn();
@@ -36,12 +37,13 @@ jest.mock("fs", () => ({ promises: { readFile: jest.fn(async () => Buffer.from([
 
 describe("automatic and manual summaries", () => {
   const file = { path: "Test.md" } as TFile;
-  const opts = { aiApiKeyId: "test-id", aiPrompt: "Test" } as ZoteroConnectorSettings;
+  const opts = { aiApiKeyId: "test-id", aiApiUrl: "https://example.invalid/summary", aiPrompt: "Test" } as ZoteroConnectorSettings;
   const anchor = "%% AI Summary %%";
   const uri = "file:///E:/Test.pdf";
   let note: string;
   const app = {
     vault: {
+      getFileByPath: () => file,
       read: () => anchor,
       process: (_file: TFile, edit: (value: string) => string) => { note = edit(note); }
     },
@@ -72,6 +74,44 @@ describe("automatic and manual summaries", () => {
     await summarizePdf(app, file, opts, uri);
     expect(Notice).toHaveBeenCalledTimes(3);
     expect(note).toContain("$$x$$");
+  });
+  it.each([undefined, "", "  ", "ftp://invalid/"])("never sends credentials to a fallback for %p", async aiApiUrl => {
+    await summarizePdf(app, file, { ...opts, aiApiUrl }, uri, "automatic");
+    expect(requestUrl).not.toHaveBeenCalled();
+    expect(app.secretStorage.getSecret).not.toHaveBeenCalled();
+  });
+  it("does not send the last cached PDF after its link was removed", async () => {
+    const stale = { ...app, metadataCache: {getFileCache: () => ({frontmatter: {zotero_pdf: uri}})} };
+    await summarizePdf(stale as unknown as App, file, opts);
+    expect(Notice).toHaveBeenCalledWith("notices.aiNoPdf");
+    expect(requestUrl).not.toHaveBeenCalled();
+    expect(app.secretStorage.getSecret).not.toHaveBeenCalled();
+  });
+  it("reports a missing placeholder before retrieving the key", async () => {
+    const empty = { ...app, vault: { ...app.vault, read: () => "my own notes" } };
+    await summarizePdf(empty as unknown as App, file, opts, uri);
+    expect(Notice).toHaveBeenCalledWith("notices.aiAnchor");
+    expect(app.secretStorage.getSecret).not.toHaveBeenCalled();
+    expect(requestUrl).not.toHaveBeenCalled();
+  });
+  it("reports an unconfigured key for a manual request", async () => {
+    await summarizePdf(app, file, {...opts, aiApiKeyId: ""}, uri);
+    expect(Notice).toHaveBeenCalledWith("notices.aiKey");
+    expect(requestUrl).not.toHaveBeenCalled();
+  });
+  it("discards the reply if the PDF has changed", async () => {
+    note = "- **full-text pdf**: [PDF](file:///E:/New.pdf)\n" + anchor;
+    await summarizePdf(app, file, opts, uri, "automatic");
+    expect(note).toContain(anchor);
+  });
+  it("does not write after unloading", async () => {
+    const scope = new AbortController();
+    (requestUrl as jest.Mock).mockImplementationOnce(async () => {
+      scope.abort();
+      return {json: {choices: [{message: {content: "late"}}]}};
+    });
+    await summarizePdf(app, file, opts, uri, "automatic", scope.signal);
+    expect(note).toContain(anchor);
   });
   it("reports a missing secret without sending a request", async () => {
     (app.secretStorage.getSecret as jest.Mock).mockReturnValue(null);

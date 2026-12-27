@@ -1,253 +1,212 @@
-import { copyFileSync, existsSync } from 'fs';
-import {
-  Editor,
-  Notice,
-  TFile,
-  htmlToMarkdown,
-  normalizePath,
-} from 'obsidian';
+import { Editor, htmlToMarkdown } from 'obsidian';
 import path from 'path';
-import { getVaultRoot } from 'src/helpers';
-import { DatabaseWithPort } from 'src/types';
-
-import { captureAttachmentFolder, annotationPath } from './attachmentPath';
+import type { DatabaseWithPort } from '../types';
+import { embeddedImage, ImagePlan } from './attachmentPath';
 import { getCiteKeys } from './cayw';
-import { getLocalURI, mkMDDir, sanitizeFilePath } from './helpers';
-import { getAttachmentsFromCiteKey, getNotesFromCiteKeys } from './jsonRPC';
-import { removeStartingSlash } from './template.helpers';
+import { getLocalURI } from './helpers';
+import {
+  checkOwner,
+  renderedPath,
+  ImportReport,
+  message,
+  snapshot,
+  Target,
+  writeNote,
+} from './importTarget';
+import { getAttachmentsFromCiteKey, getItemJSONFromCiteKeys } from './jsonRPC';
 
-export async function processZoteroAnnotationNotes(
-  key: string,
-  noteStr: string,
-  attachments: Record<string, any>,
-  attachmentFolder: string | null = null,
-  signal?: AbortSignal
-) {
-  const parsed = new DOMParser().parseFromString(noteStr, 'text/html');
-  const annots = parsed.querySelectorAll('[data-annotation]');
-  const cites = parsed.querySelectorAll('[data-citation]');
+export interface NoteImages {
+  database: DatabaseWithPort;
+  plan: ImagePlan;
+  directory?: string;
+  annotations: Map<string, string>;
+}
 
-  for (const annot of Array.from(annots)) {
+function jsonAttribute(value?: string) {
+  if (!value) return;
+  try {
+    return JSON.parse(decodeURIComponent(value));
+  } catch {
     try {
-      const params = (annot as HTMLElement).dataset.annotation;
-      const json = params ? JSON.parse(decodeURIComponent(params)) : null;
-
-      if (!json) return;
-
-      const annotationKey = json.annotationKey;
-
-      const isImage = annot instanceof HTMLImageElement;
-
-      if (isImage) {
-        const imagePath = attachments[annotationKey];
-
-        if (imagePath) {
-          const parsed = path.parse(imagePath);
-          if (signal?.aborted) return;
-          const destPath = await annotationPath(app.vault, attachmentFolder, annotationKey, parsed.ext.slice(1));
-          if (signal?.aborted) return;
-          if (!destPath) {
-            new Notice('Cannot resolve the attachment folder. Annotation image skipped.', 7000);
-            continue;
-          }
-
-          let input = path.join(parsed.dir, `${annotationKey}${parsed.ext}`);
-
-          try {
-            if (!existsSync(input)) {
-              const origInput = input;
-              input = imagePath;
-              if (!existsSync(input)) {
-                throw new Error('Cannot find annotation image: ' + origInput);
-              }
-            }
-
-            copyFileSync(input, path.join(getVaultRoot(), destPath));
-          } catch (e) {
-            new Notice(
-              'Error: unable to copy annotation image from Zotero into your vault',
-              7000
-            );
-            console.error(e);
-          }
-
-          annot.src = destPath;
-        }
-      }
-
-      annot.insertAdjacentElement(
-        isImage ? 'afterend' : 'beforebegin',
-        createEl('a', {
-          text: 'Go to annotation',
-          href: getLocalURI('open-pdf', json.attachmentURI, {
-            page: json.pageLabel,
-            annotation: json.annotationKey,
-          }),
-        })
-      );
-      if (isImage) {
-        annot.insertAdjacentElement('afterend', createEl('br'));
-      } else {
-        annot.insertAdjacentElement('beforebegin', createSpan({ text: ' ' }));
-      }
-    } catch (e) {
-      console.error(e);
+      return JSON.parse(value);
+    } catch {
+      return;
     }
   }
+}
 
-  cites.forEach((cite) => {
-    try {
-      const params = (cite as HTMLElement).dataset.citation;
-      const json = params ? JSON.parse(decodeURIComponent(params)) : null;
+function annotationImage(images: NoteImages, key: string) {
+  const input = images.annotations.get(key);
+  if (!input || !/^[\w-]+$/.test(key)) throw Error(message('missingImage'));
+  return images.plan.add(input, key + path.extname(input), key, images.directory);
+}
 
-      if (
-        !json ||
-        !json.citationItems.length ||
-        !json.citationItems[0].uris?.length
-      )
-        return;
-
-      const citeSpan = cite.querySelector('span');
-
-      if (!citeSpan) return;
-
-      const text = citeSpan.innerText;
-
-      citeSpan.empty();
-      citeSpan.createEl('a', {
-        text,
-        href: getLocalURI('select', json.citationItems[0].uris[0]),
+export async function noteMarkdown(note: any, images?: NoteImages) {
+  const parsed = new DOMParser().parseFromString(note.note || '', 'text/html');
+  const links = new Map<string, string>();
+  for (const node of Array.from(
+    parsed.querySelectorAll<HTMLElement>('[data-annotation], img[data-attachment-key]')
+  )) {
+    const data = jsonAttribute(node.dataset.annotation);
+    const isImage = node.tagName === 'IMG';
+    if (typeof data?.attachmentURI === 'string') {
+      const link = parsed.createElement('a');
+      link.textContent = 'Go to annotation';
+      link.href = getLocalURI('open-pdf', data.attachmentURI, {
+        page: data.pageLabel,
+        annotation: data.annotationKey,
       });
-    } catch (e) {
-      console.error(e);
+      if (isImage) node.after(parsed.createElement('br'), link);
+      else node.before(link, ' ');
     }
-  });
+    if (!isImage) continue;
 
-  return parsed.body.innerHTML;
+    const key = node.dataset.attachmentKey;
+    let dest: string;
+    if (images) {
+      try {
+        if (key) {
+          const input = await embeddedImage(images.database, note, key);
+          dest = await images.plan.add(
+            input,
+            key + path.extname(input),
+            (note.key || '') + '-' + key,
+            images.directory
+          );
+        } else dest = await annotationImage(images, data?.annotationKey);
+      } catch {
+        // A pasted image may also reference a native Zotero annotation.
+        if (key && data?.annotationKey && images.annotations.has(data.annotationKey)) {
+          try {
+            dest = await annotationImage(images, data.annotationKey);
+          } catch {
+            /* missing */
+          }
+        }
+        if (!dest) images.plan.missing = true;
+      }
+    }
+    if (dest) {
+      // Protect the vault-relative destination from the HTML converter's URL rewriting.
+      const token = 'ZoteroAssistantImage' + links.size + 'End';
+      const url = dest
+        .split('/')
+        .map((p) => encodeURIComponent(p).replace(/\(/g, '%28').replace(/\)/g, '%29'))
+        .join('/');
+      links.set(token, '![](' + url + ')');
+      node.replaceWith(token);
+    } else node.replaceWith(node.getAttribute('alt') || '');
+  }
+  for (const cite of Array.from(parsed.querySelectorAll<HTMLElement>('[data-citation]'))) {
+    const uri = jsonAttribute(cite.dataset.citation)?.citationItems?.[0]?.uris?.[0];
+    const span = cite.querySelector('span');
+    if (typeof uri !== 'string' || !span?.textContent) continue;
+    const link = parsed.createElement('a');
+    link.textContent = span.textContent;
+    link.href = getLocalURI('select', uri);
+    span.replaceChildren(link);
+  }
+  const html = parsed.body.innerHTML;
+  if (!html.trim()) return '';
+  return htmlToMarkdown(html).replace(
+    /ZoteroAssistantImage\d+End/g,
+    (token) => links.get(token) ?? token
+  );
+}
+
+export function insertNotesIntoCurrentDoc(editor: Editor, notes: string[]) {
+  const content = notes.filter((value) => value.trim()).join('\n\n');
+  if (content) editor.replaceSelection(content);
+}
+
+interface Insertion {
+  editor: Editor;
+  path: string;
+  isCurrent: () => boolean;
 }
 
 export async function noteExportPrompt(
   database: DatabaseWithPort,
-  destination?: string,
+  folder: string,
   onPickerClosed?: () => void,
-  signal?: AbortSignal
-) {
-  const attachmentFolder = captureAttachmentFolder(app.vault, destination);
-  const citeKeys = await getCiteKeys(database);
+  signal?: AbortSignal,
+  insert?: Insertion
+): Promise<string[]> {
+  const keys = await getCiteKeys(database);
   onPickerClosed?.();
-
-  if (signal?.aborted || !citeKeys.length) return;
-
-  const notes = await getNotesFromCiteKeys(citeKeys, database);
-
-  if (!notes) {
-    new Notice('No notes found for selected items', 7000);
-    return;
-  }
-
-  const keys = Object.keys(notes);
-
-  if (!keys.length) {
-    new Notice('No notes found for selected items', 7000);
-    return;
-  }
-
-  const attachments: Record<string, any> = {};
-
-  for (const key of citeKeys) {
-    const attachment = await getAttachmentsFromCiteKey(key, database);
-
-    if (attachment) {
-      const images: Record<string, string> = {};
-
-      attachment.forEach((a: any) => {
-        a.annotations?.forEach((annot: any) => {
-          if (annot.annotationType === 'image') {
-            images[annot.key] = annot.annotationImagePath;
-          }
-        });
-      });
-
-      attachments[key.key] = images;
+  const written: string[] = [];
+  if (signal?.aborted || !keys.length) return written;
+  const report = new ImportReport();
+  const valid = () => !signal?.aborted && (!insert || insert.isCurrent());
+  const selected = new Map<string, number>();
+  const pathFor = (key: string) =>
+    renderedPath([folder === '/' ? '' : folder, key + '.md'].filter(Boolean).join('/'), true);
+  const targets = new Map<string, Target>();
+  // Capture all file targets before loading note bodies from Zotero.
+  if (!insert) {
+    for (const entry of keys) {
+      try {
+        const dest = pathFor(entry.key);
+        const id = dest.toLowerCase();
+        selected.set(id, (selected.get(id) ?? 0) + 1);
+        if (!targets.has(dest)) targets.set(dest, await snapshot(dest));
+      } catch (error) {
+        report.skip(entry.key, error);
+      }
     }
   }
-
-  const notesMarkdown: Record<string, string> = {};
-
-  for (const key of keys) {
-    const processed: string[] = [];
-
-    for (const note of notes[key]) {
-      if (signal?.aborted) return;
-      processed.push(
-        htmlToMarkdown(
-          await processZoteroAnnotationNotes(
-            key,
-            note,
-            attachments[key],
-            attachmentFolder,
-            signal
-          )
-        )
-      );
-    }
-
-    notesMarkdown[key] = processed.join('\n\n');
-  }
-
-  return notesMarkdown;
-}
-
-export function insertNotesIntoCurrentDoc(
-  editor: Editor,
-  notes: Record<string, string>
-) {
-  editor.replaceSelection(Object.values(notes).join('\n\n'));
-}
-
-export async function filesFromNotes(
-  folder: string,
-  notes: Record<string, string>,
-  signal?: AbortSignal
-) {
-  const keys = Object.keys(notes);
-  const files: TFile[] = [];
-
-  for (const key of keys) {
+  const items = await getItemJSONFromCiteKeys(keys, database);
+  const combined: string[] = [];
+  const selectionImages = insert && new ImagePlan(insert.path, signal);
+  for (const item of items) {
     if (signal?.aborted) break;
-    const file = await newFile(folder, key, notes[key]);
-    if (!file) {
-      break;
+    const key = item.citekey || item.citationKey || item['citation-key'];
+    try {
+      const dest = insert?.path ?? pathFor(key);
+      if (!insert && selected.get(dest.toLowerCase()) !== 1) throw Error(message('conflict'));
+      const target = insert ? null : targets.get(dest);
+      if (!insert && !target) continue;
+      if (target) checkOwner(target, key);
+      const plan = selectionImages ?? new ImagePlan(dest, signal);
+      plan.missing = false;
+      const annotations = new Map<string, string>();
+      const notes = item.notes ?? [];
+      if (notes.some((n) => /data-annotation=/.test(n.note))) {
+        const attachments = await getAttachmentsFromCiteKey({ key, library: item.libraryID }, database);
+        for (const a of attachments ?? []) {
+          for (const image of a.annotations ?? []) {
+            if (image.annotationImagePath) annotations.set(image.key, image.annotationImagePath);
+          }
+        }
+      }
+      const parts: string[] = [];
+      for (const note of notes) {
+        const part = await noteMarkdown(note, { plan, database, annotations });
+        if (part.trim()) parts.push(part);
+      }
+      if (plan.missing && target?.file) throw Error(message('missingImage'));
+      if (!parts.length) throw Error(message(plan.missing ? 'missingImage' : 'blank'));
+      const content = parts.join('\n\n');
+      if (insert) combined.push(content);
+      else {
+        await plan.commit(() => writeNote(target, content, valid), valid);
+        written.push(dest);
+      }
+      if (plan.missing) report.incomplete(key);
+    } catch (error) {
+      report.skip(key, error);
     }
-    files.push(file);
   }
-
-  return files.map((f) => f.path);
-}
-
-export async function newFile(
-  folder: string,
-  citeKey: string,
-  content: string
-) {
-  const path = normalizePath(
-    sanitizeFilePath(removeStartingSlash(`${folder}/${citeKey}.md`))
-  );
-
-  let file = app.vault.getAbstractFileByPath(path) as TFile;
-
-  try {
-    if (file) {
-      await app.vault.modify(file, content);
-    } else {
-      await mkMDDir(path);
-      file = await app.vault.create(path, content);
+  if (insert && combined.length && !signal?.aborted) {
+    try {
+      await selectionImages.commit(
+        async () => insertNotesIntoCurrentDoc(insert.editor, combined),
+        valid
+      );
+    } catch (error) {
+      report.skip(insert.path, error);
     }
-  } catch (e) {
-    console.error(e);
-    new Notice(`Error creating file "${path}": ${e.message}`, 10000);
-    return null;
   }
-
-  return file;
+  if (!signal?.aborted) report.show();
+  return written;
 }

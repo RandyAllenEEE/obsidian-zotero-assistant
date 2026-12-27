@@ -4,6 +4,8 @@ import ReactDOM from 'react-dom';
 import { JSONTree, LabelRenderer, ValueRenderer } from 'react-json-tree';
 
 import { dataExplorerPrompt, renderTemplates } from './bbt/export';
+import { PreviewRequests, loopTemplate } from './bbt/preview';
+import i18n from './i18n/config';
 import { capturePickerFocus } from './bbt/pickerFocus';
 import { PersistExtension } from './bbt/template.env';
 import { sanitizeObsidianPath } from './bbt/template.helpers';
@@ -56,11 +58,11 @@ const tomorrowDark = {
 
 function TemplatePreview({
   plugin,
-  formatIndex,
+  format,
   templateData,
 }: {
   plugin: ZoteroConnector;
-  formatIndex: number | null;
+  format: ExportFormat;
   templateData: Record<any, any>;
 }) {
   const [templateError, setTemplateError] = React.useState<null | string>(null);
@@ -68,45 +70,26 @@ function TemplatePreview({
   const [forceRef, setForceRef] = React.useState<number>(0);
 
   React.useEffect(() => {
-    const fmt = plugin.settings.exportFormats[formatIndex];
-    const mainFile = fmt.templatePath
-      ? plugin.app.vault.getAbstractFileByPath(
-          sanitizeObsidianPath(fmt.templatePath)
-        )
-      : null;
-
-    const onUpdate = (file: TFile) => {
-      if (!file) return;
-      if (file === mainFile) {
-        setForceRef(Date.now());
-      }
+    const paths = [format.templatePath, format.headerTemplatePath, format.annotationTemplatePath, format.footerTemplatePath]
+      .filter(Boolean).map(sanitizeObsidianPath);
+    const changed = (file: TFile) => {
+      if (file && paths.includes(file.path)) setForceRef(n => n + 1);
     };
+    plugin.emitter.on('fileUpdated', changed);
+    return () => { plugin.emitter.off('fileUpdated', changed); };
+  }, [plugin, format]);
 
-    const onSettingsUpdate = () => {
-      setForceRef(Date.now());
-    };
-
-    plugin.emitter.on('fileUpdated', onUpdate);
-    plugin.emitter.on('settingsUpdated', onSettingsUpdate);
-
-    return () => {
-      plugin.emitter.off('fileUpdated', onUpdate);
-      plugin.emitter.off('settingsUpdated', onSettingsUpdate);
-    };
-  }, [formatIndex]);
-
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
+    let current = true;
+    setTemplate(null);
     setTemplateError(null);
-
-    if (formatIndex === null) return;
-
     const params: ExportToMarkdownParams = {
       settings: plugin.settings,
       database: {
         database: plugin.settings.database,
         port: plugin.settings.port,
       },
-      exportFormat: plugin.settings.exportFormats[formatIndex],
+      exportFormat: format,
     };
 
     const render = async () => {
@@ -130,14 +113,15 @@ function TemplatePreview({
           true
         );
 
-        setTemplate(output ? output : null);
+        if (current) setTemplate(output || null);
       } catch (e) {
-        setTemplateError(e.message);
+        if (current) setTemplateError(e.message);
       }
     };
 
-    render();
-  }, [formatIndex, forceRef, templateData]);
+    void render();
+    return () => { current = false; };
+  }, [plugin, format, forceRef, templateData]);
 
   if (!template && !templateError) return null;
 
@@ -153,33 +137,44 @@ function TemplatePreview({
 function DataExporer({ plugin }: { plugin: ZoteroConnector }) {
   const [error, setError] = React.useState<string | null>(null);
   const [data, setData] = React.useState<Record<any, any> | null>(null);
-  const [previewFormatIndex, setPreviewFormatIndex] = React.useState<
-    number | null
-  >(null);
-
-  const promptForSelection = React.useCallback(() => {
-    const focus = capturePickerFocus(plugin.app);
-    dataExplorerPrompt(plugin.settings, plugin.pdfUtilityDirectory, focus.restore).then((res) => {
-      if (!res || res.length === 0) {
-        setError('No data retrieved');
-      } else {
-        setError(null);
-        setData(res[0]);
-      }
-    });
-  }, []);
+  const [formatName, setFormatName] = React.useState('');
+  const [formats, setFormats] = React.useState(plugin.settings.exportFormats);
+  const selected = formats.find(fmt => fmt.name === formatName);
+  const requests = React.useRef(new PreviewRequests());
+  React.useEffect(() => {
+    const update = () => setFormats([...plugin.settings.exportFormats]);
+    plugin.emitter.on('settingsUpdated', update);
+    return () => {
+      requests.current.cancel();
+      plugin.emitter.off('settingsUpdated', update);
+    };
+  }, [plugin]);
+  const promptForSelection = React.useCallback(async () => {
+    const current = requests.current.begin();
+    const focus = capturePickerFocus(plugin.app, undefined, plugin.settingsWriter.signal);
+    setData(null);
+    setError(null);
+    try {
+      const res = await dataExplorerPrompt(structuredClone(plugin.settings), plugin.pdfUtilityDirectory,
+        () => { if (current()) focus.restore(); });
+      if (!current()) return;
+      if (res && res.length) setData(res[0]);
+      else setError(i18n.t('notices.unavailable'));
+    } catch (e) {
+      if (current()) setError(e.message);
+    }
+  }, [plugin]);
 
   const toolbar = React.useRef<HTMLDivElement>(null);
   React.useLayoutEffect(() => {
     const host = toolbar.current;
     if (!host) return;
-    new ButtonComponent(host).setButtonText('Prompt For Selection').onClick(promptForSelection);
-    const format = new DropdownComponent(host).addOption('', 'Preview Import Format');
-    plugin.settings.exportFormats.forEach((entry, index) => format.addOption(String(index), entry.name));
-    format.setValue(previewFormatIndex === null ? '' : String(previewFormatIndex))
-      .onChange(value => setPreviewFormatIndex(value ? Number(value) : null));
+    new ButtonComponent(host).setButtonText(i18n.t('notices.selectItems')).onClick(promptForSelection);
+    const format = new DropdownComponent(host).addOption('', i18n.t('notices.previewFormat'));
+    formats.forEach(entry => format.addOption(entry.name, entry.name));
+    format.setValue(selected?.name ?? '').onChange(setFormatName);
     return () => host.empty();
-  }, [plugin, promptForSelection, previewFormatIndex, plugin.settings.exportFormats]);
+  }, [plugin, promptForSelection, selected, formats]);
 
   return (
     <div className="zt-json-viewer">
@@ -191,10 +186,10 @@ function DataExporer({ plugin }: { plugin: ZoteroConnector }) {
         <div>
           {data && (
             <>
-              {previewFormatIndex !== null && (
+              {selected && (
                 <TemplatePreview
                   plugin={plugin}
-                  formatIndex={previewFormatIndex}
+                  format={selected}
                   templateData={data}
                 />
               )}
@@ -271,7 +266,7 @@ const labelRenderer: LabelRenderer = (keyPathWithRoot, nodeType) => {
     const menu = new Menu().addItem((i) =>
       i
         .setIcon('lucide-copy')
-        .setTitle('Copy template path')
+        .setTitle(i18n.t('notices.copyPath'))
         .onClick(() => {
           navigator.clipboard.writeText(`{{${path}}}`);
         })
@@ -281,11 +276,9 @@ const labelRenderer: LabelRenderer = (keyPathWithRoot, nodeType) => {
       menu.addItem((i) =>
         i
           .setIcon('lucide-copy')
-          .setTitle('Copy template for loop')
+          .setTitle(i18n.t('notices.copyLoop'))
           .onClick(() => {
-            navigator.clipboard.writeText(
-              `{% for item in ${path} %}\n{% item %}\n{% endfor %}`
-            );
+            navigator.clipboard.writeText(loopTemplate(path));
           })
       );
     }

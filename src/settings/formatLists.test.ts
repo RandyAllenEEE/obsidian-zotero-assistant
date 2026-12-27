@@ -2,7 +2,7 @@ import type ZoteroConnector from '../main';
 import type { CitationFormat } from '../types';
 import { confirmAction } from '../utils/settings/confirm';
 jest.mock('../utils/settings/confirm', () => ({ confirmAction: jest.fn() }));
-import { formatList } from './formatLists';
+import { formatList, validatePaths } from './formatLists';
 
 const mockButtons: Record<string, () => Promise<void>> = {};
 const mockError = jest.fn();
@@ -122,4 +122,12 @@ it('ignores repeated Delete and a replaced row during confirmation', async () =>
   await pending;
   expect(confirmAction).toHaveBeenCalledTimes(1);
   expect(saveSettings).not.toHaveBeenCalled();
+});
+
+it.each(['{{citekey}}/', '../test.md', 'folder/missing-extension'])('rejects invalid note path %s', outputPathTemplate => {
+  expect(() => validatePaths({outputPathTemplate} as any)).toThrow('notices.badFormat');
+});
+
+it('rejects an image folder that is the note path', () => {
+  expect(() => validatePaths({outputPathTemplate:'A.md', imageOutputPathTemplate:'a.md/'} as any)).toThrow('notices.badFormat');
 });

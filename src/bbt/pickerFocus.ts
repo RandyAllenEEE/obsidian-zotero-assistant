@@ -7,6 +7,8 @@ export function capturePickerFocus(
   editor: Editor | undefined = app.workspace.activeEditor?.editor,
   signal?: AbortSignal
 ) {
+  const content = editor?.getValue?.();
+  const selection = JSON.stringify(editor?.listSelections?.());
   const leaf = app.workspace.activeLeaf;
   const view = leaf?.view;
   const file = app.workspace.getActiveFile();
@@ -46,5 +48,7 @@ export function capturePickerFocus(
     }
   };
 
-  return { isCurrent, restore };
+  const canInsert = () => isCurrent() && editor?.getValue?.() === content &&
+    JSON.stringify(editor?.listSelections?.()) === selection;
+  return { isCurrent, canInsert, restore };
 }

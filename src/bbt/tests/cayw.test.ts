@@ -1,4 +1,4 @@
-import { getCAYW } from '../cayw';
+import { getCAYW, getCiteKeys } from '../cayw';
 import { Notice, request, requestUrl } from 'obsidian';
 
 jest.mock('obsidian', () => ({
@@ -6,7 +6,10 @@ jest.mock('obsidian', () => ({
   request: jest.fn(),
   requestUrl: jest.fn(),
 }), { virtual: true });
-jest.mock('../jsonRPC', () => ({ getBibFromCiteKeys: jest.fn() }));
+jest.mock('../jsonRPC', () => ({
+  getBibFromCiteKeys: jest.fn(),
+  getLibForCiteKey: async (key: string) => key === 'known' ? 9 : null,
+}));
 jest.mock('../LoadingModal', () => ({
   LoadingModal: jest.fn().mockImplementation(() => ({
     open: jest.fn(),
@@ -190,4 +193,28 @@ it.each([
   expect(JSON.parse(call.body)).not.toHaveProperty('select');
   expect(JSON.parse(call.body)).not.toHaveProperty('selected');
   log.mockRestore();
+});
+
+it('keeps valid keys and resolves missing libraries independently of the first item', async () => {
+  const items = [
+    { citationKey: 'first', libraryID: 3 }, { citationKey: ' ' },
+    { citekey: 'known' }, { 'citation-key': 'ambiguous' },
+  ];
+  jest.mocked(request).mockReset().mockImplementation(async q =>
+    (typeof q === 'string' ? q : q.url).includes('?probe=true') ? 'ready' : JSON.stringify({items})
+  );
+  expect(await getCiteKeys({database:'Zotero'})).toEqual([
+    { key:'first', library:3 }, { key:'known', library:9 },
+  ]);
+  expect(Notice).toHaveBeenCalled();
+});
+
+it('does not turn a cancelled item picker into an error or reopen it', async () => {
+  const picker = jest.fn(() => '');
+  jest.mocked(request).mockReset().mockImplementation(async q =>
+    (typeof q === 'string' ? q : q.url).includes('?probe=true') ? 'ready' : picker()
+  );
+  expect(await getCiteKeys({database:'Zotero'})).toEqual([]);
+  expect(picker).toHaveBeenCalledTimes(1);
+  expect(Notice).not.toHaveBeenCalled();
 });

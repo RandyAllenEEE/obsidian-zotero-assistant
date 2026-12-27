@@ -174,7 +174,10 @@ export class PersistExtension implements Extension {
       retained = context.ctx._retained[id];
     }
 
-    const rendered = body() as string;
+    // A partial first import has no cutoff date. Keep an unchanged block
+    // (for example a template heading) only once when retrying it.
+    const value = body() as string;
+    const rendered = context?.ctx?._repairing && retained === value ? '' : value;
     // Share the line break at the join and preserve intentional blank lines and indentation.
     const appended = /\r?\n$/.test(retained) ? rendered.replace(/^[ \t]*\r?\n/, '') : rendered;
 

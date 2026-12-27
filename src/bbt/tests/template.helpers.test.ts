@@ -99,7 +99,7 @@ describe('appendExportDate', () => {
     const result = appendExportDate('');
     const match = result.match(/%% Import Date: (.+) %%/);
     expect(match).not.toBeNull();
-    const parsed = moment(match![1]);
+    const parsed = moment(match?.[1]);
     expect(parsed.isValid()).toBe(true);
   });
 
