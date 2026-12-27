@@ -1,5 +1,6 @@
 {
   "settings": {
+    "title": "Zotero Assistant",
     "general": {
       "heading": "General Settings",
       "database": {

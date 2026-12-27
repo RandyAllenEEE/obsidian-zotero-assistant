@@ -44,6 +44,10 @@ function annotationImage(images: NoteImages, key: string) {
 export async function noteMarkdown(note: any, images?: NoteImages) {
   const parsed = new DOMParser().parseFromString(note.note || '', 'text/html');
   const links = new Map<string, string>();
+  // Reserve tokens only when they are absent from the source, including
+  // text the HTML parser may have decoded from entities.
+  const originalText = parsed.body.textContent ?? '';
+  let nextImage = 0;
   for (const node of Array.from(
     parsed.querySelectorAll<HTMLElement>('[data-annotation], img[data-attachment-key]')
   )) {
@@ -88,7 +92,10 @@ export async function noteMarkdown(note: any, images?: NoteImages) {
     }
     if (dest) {
       // Protect the vault-relative destination from the HTML converter's URL rewriting.
-      const token = 'ZoteroAssistantImage' + links.size + 'End';
+      let token: string;
+      do {
+        token = 'ZoteroAssistantImage' + nextImage++ + 'End';
+      } while (originalText.includes(token) || note.note.includes(token));
       const url = dest
         .split('/')
         .map((p) => encodeURIComponent(p).replace(/\(/g, '%28').replace(/\)/g, '%29'))

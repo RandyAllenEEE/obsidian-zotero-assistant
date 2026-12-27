@@ -101,3 +101,61 @@ it('rejects an unrelated attachment before requesting a path', async () => {
   ).rejects.toThrow();
   expect(read).toHaveBeenCalledTimes(1);
 });
+
+it('rolls back earlier images if the second copy fails', async () => {
+  (fs.readFile as jest.Mock).mockResolvedValue(Buffer.from('fixture'));
+  const plan = new ImagePlan('Article.md');
+  await plan.add('one.png', 'one.png', 'first', 'assets');
+  await plan.add('two.png', 'two.png', 'second', 'assets');
+  vault.createBinary
+    .mockImplementationOnce(async (path, bytes) => {
+      const file = { path, bytes };
+      files.set(path, file);
+      return file;
+    })
+    .mockRejectedValueOnce(Error('disk full'));
+  const write = jest.fn();
+  await expect(plan.commit(write, () => true)).rejects.toThrow('disk full');
+  expect(write).not.toHaveBeenCalled();
+  expect(files.size).toBe(0);
+});
+
+it('does not remove an image edited by the user during a failed write', async () => {
+  (fs.readFile as jest.Mock).mockResolvedValue(Buffer.from('before'));
+  const plan = new ImagePlan('Article.md');
+  const path = await plan.add('img.png', 'img.png', 'unique', 'assets');
+  const changed = new Uint8Array([9, 9]).buffer;
+  await expect(
+    plan.commit(
+      async () => {
+        files.get(path).bytes = changed;
+        throw Error('changed');
+      },
+      () => true
+    )
+  ).rejects.toThrow('changed');
+  expect(files.get(path).bytes).toBe(changed);
+});
+
+it('rejects a path that was populated after planning instead of replacing another file', async () => {
+  (fs.readFile as jest.Mock).mockResolvedValue(Buffer.from('planned'));
+  const plan = new ImagePlan('Article.md');
+  const path = await plan.add('img.png', 'img.png', 'unique', 'assets');
+  const other = { path, bytes: new Uint8Array([5, 6]).buffer };
+  files.set(path, other);
+  const write = jest.fn();
+  await expect(plan.commit(write, () => true)).rejects.toThrow();
+  expect(write).not.toHaveBeenCalled();
+  expect(files.get(path)).toBe(other);
+});
+
+it.each(['https://example.org/image.png', 'file://server/share/image.png', 'file:///E:/payload.html'])(
+  'rejects an unexpected image source %s',
+  async (source) => {
+    read.mockResolvedValueOnce(JSON.stringify({ data })).mockResolvedValueOnce(source);
+    await expect(
+      embeddedImage(db, { uri: 'https://zotero.org/users/0/items/PARENT12' }, data.key)
+    ).rejects.toThrow();
+    expect(read).toHaveBeenCalledTimes(2);
+  }
+);

@@ -1,8 +1,12 @@
 # Zotero Assistant
 
-A powerful integration plugin that seamlessly connects Zotero with Obsidian, allowing you to manage citations, bibliographies, notes, and PDF annotations directly within your Obsidian vault.
+Insert citations, import notes and PDF annotations, and update literature notes from Zotero in Obsidian.
 
-## Local changes since v5.0.1
+[中文使用指南](docs/zh-CN.md) · [Documentation](docs/README.md) · [Release notes](release-notes.md)
+
+## What's New in v5.0.2
+
+In Chinese, the settings sidebar now lists **Zotero助手**. English and unsupported languages use **Zotero Assistant**. Existing command IDs, hotkeys and template paths stay the same.
 
 Import embedded Zotero note images in place, including notes without a PDF. During a batch update, a missing image leaves the affected note unchanged while the other papers continue. See [Import behavior and upstream review](docs/import-updates.md) for examples, compatibility and retry instructions.
 
@@ -109,7 +113,7 @@ The **Update Item Note** command refreshes the active note in place using its fr
 
 ## Internationalization
 
-The plugin supports both English and Chinese interfaces. The language will automatically match your Obsidian application language setting.
+The settings sidebar and controls follow the Obsidian interface language unless an existing plugin language preference overrides it. Reload the plugin after changing languages. The name in `manifest.json` and the command prefix stay **Zotero Assistant**.
 
 ## Troubleshooting
 

@@ -1,3 +1,12 @@
+## 5.0.2
+
+- Display **Zotero助手** in the Chinese Obsidian settings sidebar. English uses **Zotero Assistant**. Existing command IDs, plugin ID and settings are unchanged.
+- Import pasted images from Zotero child notes, even without a PDF. Reuse identical attachments and separate conflicting images. Skip an affected existing note when an image is missing and continue the batch.
+- Protect edited notes and selections, handle missing or ambiguous citation keys, and recover after Zotero timeouts. Keep IEEE numeric citations intact in Markdown links.
+- Ignore stale previews and support manual AI summaries with automatic summaries switched off. A missing endpoint sends no request. Removing a PDF reference prevents a stale cache entry from supplying the old document.
+- Update the test-only HTML parser and add regression tests for retries, attachment write failures and localized settings.
+- Requires Obsidian 1.13.4 or later. For pasted images, enable Zotero’s local API and sync the files.
+
 ## 5.0.1
 
 - Save or cancel citation and import format changes in native dialogs. Commands update only after a successful save. Renaming a format may require reassigning its hotkey.

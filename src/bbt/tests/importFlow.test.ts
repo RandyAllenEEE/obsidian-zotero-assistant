@@ -378,3 +378,82 @@ it('does not report success on failure to save and continues the batch', async (
   expect(summarizePdf).toHaveBeenCalledTimes(1);
   expect(warning).toHaveBeenCalledWith(expect.stringContaining('read only'), 12000);
 });
+
+it('updates a renamed note in place and checks its identity again at commit', async () => {
+  const renamed = 'Research/2026 draft (1).md';
+  const previous = '---\ncitekey: B\n---\n%% begin notes %%Personal%% end notes %%';
+  const file = set(renamed, previous);
+  const update = () =>
+    exportToMarkdown(
+      {
+        ...config,
+        exportFormat: { ...config.exportFormat, outputPathTemplate: renamed },
+        isTargetCurrent: (path) => path === renamed && docs.get(renamed) === file,
+      },
+      'plugin',
+      [makeKey('B')]
+    );
+  expect(await update()).toEqual([renamed]);
+  expect(note(renamed)).toContain('Personal');
+  expect(docs.has('B.md')).toBe(false);
+  fetchImage.mockImplementationOnce(async () => {
+    set(renamed, previous);
+    return JSON.stringify({
+      data: {
+        key: 'IMAGE123',
+        itemType: 'attachment',
+        linkMode: 'embedded_image',
+        parentItem: 'PARENT12',
+        contentType: 'image/png',
+      },
+    });
+  });
+  expect(await update()).toEqual([]);
+  expect(note(renamed)).toBe(previous);
+});
+
+it('imports one real note in a mixed selection while leaving empty targets alone', async () => {
+  const mixed = ['A', 'B', 'C'].map(makeKey);
+  jest.mocked(getCiteKeys).mockResolvedValue(mixed);
+  set('A.md', 'original');
+  const item = article('C');
+  item.notes = [{ note: '<p>   </p>' }];
+  mockItems.mockResolvedValueOnce([article('A'), article('B', true), item]);
+  expect(await noteExportPrompt(config.database, '')).toEqual(['B.md']);
+  expect(note('A.md')).toBe('original');
+  expect(docs.has('C.md')).toBe(false);
+  expect(note('B.md')).toContain('IMAGE123.png');
+});
+
+it('escapes the image path and reuses the file when an image appears twice', async () => {
+  const item = article('B', true);
+  item.notes[0].note += item.notes[0].note;
+  mockItems.mockResolvedValueOnce([item]);
+  const custom = {
+    ...config,
+    exportFormat: { ...config.exportFormat, imageOutputPathTemplate: '图 片 (2)/' },
+  };
+  expect(await exportToMarkdown(custom, 'plugin', [makeKey('B')])).toEqual(['B.md']);
+  expect(note('B.md').split('![](%E5%9B%BE%20%E7%89%87%20%282%29/IMAGE123.png)')).toHaveLength(3);
+  expect(vault.createBinary).toHaveBeenCalledTimes(1);
+});
+
+it('preserves an existing ordinary note if only one image is missing', async () => {
+  set('B.md', 'saved reading notes');
+  const item = article('B', true);
+  item.notes.push({ ...item.notes[0], note: '<img data-attachment-key="BADKEY99">' });
+  mockItems.mockResolvedValueOnce([item]);
+  expect(await noteExportPrompt(config.database, '')).toEqual([]);
+  expect(note('B.md')).toBe('saved reading notes');
+  expect(vault.createBinary).not.toHaveBeenCalled();
+  expect(vault.process).not.toHaveBeenCalled();
+});
+
+it('protects literal text resembling an image substitution token', async () => {
+  const item = article('B', true);
+  item.notes[0].note = '<p>ZoteroAssistantImage0End</p>' + item.notes[0].note;
+  mockItems.mockResolvedValueOnce([item]);
+  await run('B');
+  expect(note('B.md')).toContain('ZoteroAssistantImage0End');
+  expect(note('B.md').match(/IMAGE123.png/g)).toHaveLength(1);
+});
